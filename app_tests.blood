@@ -1,0 +1,149 @@
+namespace buarlski
+
+priv fn response_text(res: http.Response) -> str {
+    match res.body {
+        http.Body.Text(body) => body.clone(),
+        _ => "",
+    }
+}
+
+test "serves the app shell and reports missing routes" {
+    provide { std.sys.MemFs } {
+        let state = std.sync.Shared.new_mutex<Data>(Data {})
+        defer std.sync.Shared.release_mutex(move state)
+        provide { AppLive(state, "/data/notes.json") } {
+            let home: http.Response = http.call(.Get, "/")
+            assert home.status == 200
+            assert home.content_type.starts_with("text/html")
+            let html: str = response_text(home)
+            assert html.contains("buarlski") && html.contains("/app.js") && html.contains("/app.css")
+
+            let css: http.Response = http.call(.Get, "/app.css")
+            assert css.status == 200 && css.content_type.starts_with("text/css")
+            assert response_text(css).contains("--note-size")
+
+            let js: http.Response = http.call(.Get, "/app.js")
+            assert js.status == 200 && js.content_type.starts_with("text/javascript")
+            assert response_text(js).contains("flushActive")
+
+            let missing: http.Response = http.call(.Get, "/nope")
+            assert missing.status == 404
+
+            let wrong_method: http.Response = http.call(.Post, "/api/notes/1", "Content-Type: application/json", "{}")
+            assert wrong_method.status == 405
+        }
+    }
+}
+
+test "API creates, edits, reorders, deletes and persists notes and settings" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/data")?
+        let state = std.sync.Shared.new_mutex<Data>(Data {})
+        defer std.sync.Shared.release_mutex(move state)
+        provide { AppLive(state, "/data/notes.json") } {
+            let empty: http.Response = http.call(.Get, "/api/notes")
+            assert empty.status == 200
+            let initial: Snapshot = std.json.decode<Snapshot>(response_text(empty))?
+            assert initial.notes.len() == 0 && initial.config == Config {}
+
+            let first_res: http.Response = http.call(.Post, "/api/notes", "Content-Type: application/json", r#"{"title":"Groceries","body":"milk and eggs"}"#)
+            assert first_res.status == 201
+            let first: Note = std.json.decode<Note>(response_text(first_res))?
+            assert first.id == 1 && first.title == "Groceries" && first.body == "milk and eggs"
+
+            let blank_res: http.Response = http.call(.Post, "/api/notes", "Content-Type: application/json", "{}")
+            assert blank_res.status == 201
+            let blank: Note = std.json.decode<Note>(response_text(blank_res))?
+            assert blank.id == 2 && blank.title == "" && blank.body == ""
+
+            let update_res: http.Response = http.call(.Put, "/api/notes/1", "Content-Type: application/json", r#"{"title":"Groceries v2","body":"milk, eggs, bread"}"#)
+            assert update_res.status == 200
+            let updated: Note = std.json.decode<Note>(response_text(update_res))?
+            assert updated.id == 1 && updated.title == "Groceries v2" && updated.body == "milk, eggs, bread"
+
+            let listed_res: http.Response = http.call(.Get, "/api/notes")
+            let listed: Snapshot = std.json.decode<Snapshot>(response_text(listed_res))?
+            assert listed.notes.len() == 2 && listed.notes[0] == updated && listed.notes[1].id == 2
+
+            let missing_res: http.Response = http.call(.Put, "/api/notes/99", "Content-Type: application/json", "{}")
+            assert missing_res.status == 404
+            let bad_id_res: http.Response = http.call(.Put, "/api/notes/abc", "Content-Type: application/json", "{}")
+            assert bad_id_res.status == 404
+            let bad_body_res: http.Response = http.call(.Post, "/api/notes", "Content-Type: application/json", "{ nope")
+            assert bad_body_res.status == 422
+
+            let bad_cfg_res: http.Response = http.call(.Put, "/api/config", "Content-Type: application/json", r#"{"theme":"neon","accent":"red"}"#)
+            assert bad_cfg_res.status == 200
+            let bad_cfg: Config = std.json.decode<Config>(response_text(bad_cfg_res))?
+            assert bad_cfg.theme == "dark" && bad_cfg.accent == "#e07a5f" && bad_cfg.custom_css == ""
+            assert bad_cfg.font == "sans" && bad_cfg.note_size == 17u64
+            assert bad_cfg.spacing == "normal" && bad_cfg.width == "medium"
+
+            let clamp_res: http.Response = http.call(.Put, "/api/config", "Content-Type: application/json", r#"{"font":"mono","note_size":99,"spacing":"compact","width":"narrow","theme":"nope"}"#)
+            assert clamp_res.status == 200
+            let clamped: Config = std.json.decode<Config>(response_text(clamp_res))?
+            assert clamped.font == "mono" && clamped.note_size == 28u64
+            assert clamped.spacing == "compact" && clamped.width == "narrow"
+            assert clamped.theme == "dark" && clamped.accent == "#e07a5f" && clamped.custom_css == ""
+
+            let cfg_res: http.Response = http.call(.Put, "/api/config", "Content-Type: application/json", r##"{"theme":"paper","accent":"#5b9bd5","font":"serif","note_size":20,"spacing":"relaxed","width":"wide","custom_css":"body { letter-spacing: 0.01em; }"}"##)
+            assert cfg_res.status == 200
+            let cfg: Config = std.json.decode<Config>(response_text(cfg_res))?
+            assert cfg.theme == "paper" && cfg.accent == "#5b9bd5"
+            assert cfg.font == "serif" && cfg.note_size == 20u64
+            assert cfg.spacing == "relaxed" && cfg.width == "wide"
+            assert cfg.custom_css == "body { letter-spacing: 0.01em; }"
+
+            let del_res: http.Response = http.call(.Delete, "/api/notes/2")
+            assert del_res.status == 204 && http.Body.is_empty(del_res.body)
+            let del_again: http.Response = http.call(.Delete, "/api/notes/2")
+            assert del_again.status == 404
+
+            let final_res: http.Response = http.call(.Get, "/api/notes")
+            let final: Snapshot = std.json.decode<Snapshot>(response_text(final_res))?
+            assert final.notes.len() == 1 && final.notes[0] == updated
+            assert final.config == cfg
+
+            let stored: Data = load_data("/data/notes.json")?
+            assert stored.notes == final.notes
+            assert stored.config == cfg
+            assert stored.next_id == 3
+        }
+    }
+}
+
+test "a prepared data file loads on startup and ids continue after it" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/data")?
+        let seeded: Data = Data {
+            next_id: 5,
+            notes: [Note { id: 4, title: "Written earlier", body: "on disk" }],
+            config: Config { theme: "light", accent: "#7fa37a", custom_css: "body { color: inherit }" },
+        }
+        let expected: Data = seeded.clone()
+        save_data("/data/notes.json", seeded)?
+
+        let loaded: Data = load_data("/data/notes.json")?
+        assert loaded == expected
+        let state = std.sync.Shared.new_mutex<Data>(loaded)
+        defer std.sync.Shared.release_mutex(move state)
+        provide { AppLive(state, "/data/notes.json") } {
+            let snap_res: http.Response = http.call(.Get, "/api/notes")
+            let snap: Snapshot = std.json.decode<Snapshot>(response_text(snap_res))?
+            assert snap.notes.len() == 1 && snap.notes[0].id == 4 && snap.notes[0].title == "Written earlier"
+            assert snap.config.theme == "light" && snap.config.accent == "#7fa37a"
+            assert snap.config.font == "sans" && snap.config.note_size == 17u64
+            assert snap.config.spacing == "normal" && snap.config.width == "medium"
+            assert snap.config.custom_css == "body { color: inherit }"
+
+            let created_res: http.Response = http.call(.Post, "/api/notes", "Content-Type: application/json", r#"{"title":"Fresh"}"#)
+            assert created_res.status == 201
+            let created: Note = std.json.decode<Note>(response_text(created_res))?
+            assert created.id == 5 && created.title == "Fresh" && created.body == ""
+
+            let stored: Data = load_data("/data/notes.json")?
+            assert stored.notes.len() == 2 && stored.notes[0].id == 5 && stored.notes[1].id == 4
+            assert stored.next_id == 6
+        }
+    }
+}

@@ -1,0 +1,323 @@
+namespace buarlski
+
+@derive(std.Json)
+priv struct ErrorBody {
+    error: str,
+}
+
+priv enum MutateOutcome {
+    Saved(Note),
+    Missing,
+    Failed,
+}
+
+@derive(Copy)
+priv enum RemoveOutcome {
+    Removed,
+    Missing,
+    Failed,
+}
+
+priv enum ConfigOutcome {
+    Saved(Config),
+    Failed,
+}
+
+priv fn parse_id(raw: Option<str>) -> Option<u64> {
+    let text: str = match raw {
+        .Some(s) => s,
+        .None => return .None,
+    }
+    let id: u64 = try {
+        std.text.parse_u64(text)?
+    } catch {
+        std.Malformed { .. } => return .None,
+        std.Overflow { .. } => return .None,
+    }
+    .Some(id)
+}
+
+priv fn parse_bind_addr(raw: str) -> Option<u32> {
+    if raw == "localhost" { return .Some(http.LOOPBACK) }
+    match http.parse_ip(raw) {
+        .Some(ip) => match ip {
+            http.Ip.V4 { addr } => .Some(addr),
+            _ => .None,
+        },
+        .None => .None,
+    }
+}
+
+priv fn parse_port(raw: str) -> Option<u16> {
+    let n: u64 = try {
+        std.text.parse_u64(raw)?
+    } catch {
+        std.Malformed { .. } => return .None,
+        std.Overflow { .. } => return .None,
+    }
+    if n == 0u64 || n > 65535u64 { return .None }
+    .Some(n.to_u16())
+}
+
+/// `BUARLSKI_DATA`, else `$XDG_DATA_HOME/buarlski`, else `~/.local/share/buarlski`.
+priv fn data_dir() -> Option<str> needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("BUARLSKI_DATA") {
+        .Some(value) => .Some(value),
+        .None => match std.sys.Env.var_non_empty("XDG_DATA_HOME") {
+            .Some(value) => .Some(std.path.join(value, "buarlski")),
+            .None => match std.sys.home_dir() {
+                .Some(home) => .Some(std.path.join(home, ".local/share/buarlski")),
+                .None => .None,
+            },
+        },
+    }
+}
+
+priv fn json_nocache<T: std.Json>(status: u16, value: T) -> http.Response {
+    http.Response.json(status, value).with_header("Cache-Control", "no-store")
+}
+
+priv fn error_response(status: u16, message: str) -> http.Response {
+    json_nocache(status, ErrorBody { error: message.clone() })
+}
+
+priv fn asset_response(content_type: str, body: str) -> http.Response {
+    http.Response.text(200u16, body.clone())
+        .with_content_type(content_type)
+        .with_header("Cache-Control", "no-cache")
+}
+
+/// The HTTP application: static UI assets plus the small JSON API.
+priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str): http.App needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/", 0u32)?
+        b.add(http.Method.Get, "/app.css", 1u32)?
+        b.add(http.Method.Get, "/app.js", 2u32)?
+        b.add(http.Method.Get, "/api/notes", 3u32)?
+        b.add(http.Method.Post, "/api/notes", 4u32)?
+        b.add(http.Method.Put, "/api/notes/{id}", 5u32)?
+        b.add(http.Method.Delete, "/api/notes/{id}", 6u32)?
+        b.add(http.Method.Put, "/api/config", 7u32)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) {
+            return answer;
+        }
+        match req.route_id() {
+            0u32 => asset_response("text/html; charset=utf-8", INDEX_HTML.clone()),
+            1u32 => asset_response("text/css; charset=utf-8", APP_CSS.clone()),
+            2u32 => asset_response("text/javascript; charset=utf-8", APP_JS.clone()),
+            3u32 => {
+                let snapshot: Snapshot = std.sync.Shared.with_mutex<Data, Snapshot>(state, |mut data: Data| -> Snapshot {
+                    Snapshot { notes: data.notes.clone(), config: data.config.clone() }
+                })
+                json_nocache(200u16, snapshot)
+            },
+            4u32 => {
+                let input: NoteInput = try {
+                    req.json<NoteInput>()?
+                } catch {
+                    http.Answered { answer } => return answer.with_header("Cache-Control", "no-store"),
+                };
+                let outcome: MutateOutcome = std.sync.Shared.with_mutex<Data, MutateOutcome>(state, |mut data: Data| -> MutateOutcome {
+                    let next: Data = data.clone()
+                    let payload: NoteInput = NoteInput { title: input.title.clone(), body: input.body.clone() }
+                    let note: Note = create_note(mut next, payload)
+                    let saved: bool = try {
+                        save_data(store_path, next)?
+                        true
+                    } catch {
+                        StoreError.Unreadable | StoreError.Unwritable => false,
+                    }
+                    if !saved { return MutateOutcome.Failed }
+                    data = next
+                    MutateOutcome.Saved(note)
+                })
+                match outcome {
+                    MutateOutcome.Saved(note) => json_nocache(201u16, note),
+                    _ => error_response(500u16, "Could not save the note to disk"),
+                }
+            },
+            5u32 => {
+                let id: u64 = match parse_id(req.param(0u64)) {
+                    .Some(value) => value,
+                    .None => return error_response(404u16, "Note not found"),
+                };
+                let input: NoteInput = try {
+                    req.json<NoteInput>()?
+                } catch {
+                    http.Answered { answer } => return answer.with_header("Cache-Control", "no-store"),
+                };
+                let outcome: MutateOutcome = std.sync.Shared.with_mutex<Data, MutateOutcome>(state, |mut data: Data| -> MutateOutcome {
+                    let next: Data = data.clone()
+                    let payload: NoteInput = NoteInput { title: input.title.clone(), body: input.body.clone() }
+                    let edited: Option<Note> = edit_note(mut next, id, payload)
+                    let note: Note = match edited {
+                        .Some(value) => value,
+                        .None => return MutateOutcome.Missing,
+                    }
+                    let saved: bool = try {
+                        save_data(store_path, next)?
+                        true
+                    } catch {
+                        StoreError.Unreadable | StoreError.Unwritable => false,
+                    }
+                    if !saved { return MutateOutcome.Failed }
+                    data = next
+                    MutateOutcome.Saved(note)
+                })
+                match outcome {
+                    MutateOutcome.Saved(note) => json_nocache(200u16, note),
+                    MutateOutcome.Missing => error_response(404u16, "Note not found"),
+                    MutateOutcome.Failed => error_response(500u16, "Could not save the note to disk"),
+                }
+            },
+            6u32 => {
+                let id: u64 = match parse_id(req.param(0u64)) {
+                    .Some(value) => value,
+                    .None => return error_response(404u16, "Note not found"),
+                };
+                let outcome: RemoveOutcome = std.sync.Shared.with_mutex<Data, RemoveOutcome>(state, |mut data: Data| -> RemoveOutcome {
+                    let next: Data = data.clone()
+                    if !remove_note(mut next, id) { return RemoveOutcome.Missing }
+                    let saved: bool = try {
+                        save_data(store_path, next)?
+                        true
+                    } catch {
+                        StoreError.Unreadable | StoreError.Unwritable => false,
+                    }
+                    if !saved { return RemoveOutcome.Failed }
+                    data = next
+                    RemoveOutcome.Removed
+                })
+                match outcome {
+                    RemoveOutcome.Removed => http.Response.no_content().with_header("Cache-Control", "no-store"),
+                    RemoveOutcome.Missing => error_response(404u16, "Note not found"),
+                    RemoveOutcome.Failed => error_response(500u16, "Could not delete the note from disk"),
+                }
+            },
+            7u32 => {
+                let input: Config = try {
+                    req.json<Config>()?
+                } catch {
+                    http.Answered { answer } => return answer.with_header("Cache-Control", "no-store"),
+                };
+                let outcome: ConfigOutcome = std.sync.Shared.with_mutex<Data, ConfigOutcome>(state, |mut data: Data| -> ConfigOutcome {
+                    let next: Data = data.clone()
+                    let payload: Config = Config {
+                        theme: input.theme.clone(),
+                        accent: input.accent.clone(),
+                        font: input.font.clone(),
+                        note_size: input.note_size,
+                        spacing: input.spacing.clone(),
+                        width: input.width.clone(),
+                        custom_css: input.custom_css.clone(),
+                    }
+                    let saved_config: Config = set_config(mut next, payload)
+                    let saved: bool = try {
+                        save_data(store_path, next)?
+                        true
+                    } catch {
+                        StoreError.Unreadable | StoreError.Unwritable => false,
+                    }
+                    if !saved { return ConfigOutcome.Failed }
+                    data = next
+                    ConfigOutcome.Saved(saved_config)
+                })
+                match outcome {
+                    ConfigOutcome.Saved(config) => json_nocache(200u16, config),
+                    ConfigOutcome.Failed => error_response(500u16, "Could not save your settings to disk"),
+                }
+            },
+            _ => error_response(404u16, "Not found"),
+        }
+    }
+}
+
+priv fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Signals } {
+    let dir: str = match data_dir() {
+        .Some(value) => value,
+        .None => {
+            std.sys.Stdio.eprintln("buarlski: set HOME, XDG_DATA_HOME, or BUARLSKI_DATA to choose where notes are stored");
+            return 1;
+        },
+    };
+    let bind: str = std.sys.Env.var_non_empty("BUARLSKI_ADDR") ?? "127.0.0.1";
+    let addr: u32 = match parse_bind_addr(bind) {
+        .Some(value) => value,
+        .None => {
+            std.sys.Stdio.eprintln("buarlski: BUARLSKI_ADDR must be an IPv4 address such as 127.0.0.1 or 0.0.0.0, got \"$bind\"");
+            return 1;
+        },
+    };
+    let port_text: str = std.sys.Env.var_non_empty("BUARLSKI_PORT") ?? "8787";
+    let port: u16 = match parse_port(port_text) {
+        .Some(value) => value,
+        .None => {
+            std.sys.Stdio.eprintln("buarlski: BUARLSKI_PORT must be a number from 1 to 65535, got \"$port_text\"");
+            return 1;
+        },
+    };
+    let file_path: str = std.path.join(dir, "notes.json");
+    let initial: Data = try {
+        load_data(file_path)?
+    } catch {
+        StoreError.Unreadable | StoreError.Unwritable => {
+            std.sys.Stdio.eprintln("buarlski: could not read $file_path — fix or move that file, then try again");
+            return 1;
+        },
+    };
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+    } catch {
+        _ => {
+            std.sys.Stdio.eprintln("buarlski: could not create the data directory $dir");
+            return 1;
+        },
+    };
+
+    let state = std.sync.Shared.new_mutex<Data>(initial);
+    defer std.sync.Shared.release_mutex(move state)
+    provide { AppLive(state, file_path) } {
+        let listener: std.os.Fd = try {
+            http.listen_on(addr, port)?
+        } catch {
+            _ => {
+                std.sys.Stdio.eprintln("buarlski: could not listen on $bind:$port — is the port already in use?");
+                return 1;
+            },
+        };
+        defer { std.sys.Net.close(move listener) ?? () }
+        let signals: std.sys.SignalWatcher = try {
+            std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term])?
+        } catch {
+            _ => {
+                std.sys.Stdio.eprintln("buarlski: could not install signal handlers");
+                return 1;
+            },
+        };
+        defer signals.close() ?? ()
+
+        let shown: str = if addr == http.ANY_ADDR { "localhost" } else if addr == http.LOOPBACK { "127.0.0.1" } else { bind.clone() };
+        let scope: str = if addr == http.ANY_ADDR { " (reachable from your local network)" } else { "" };
+        let banner: str = "buarlski is running at http://${shown}:${port}${scope}\n  data: ${file_path}\n";
+        std.sys.Stdio.write_out(banner) ?? ()
+
+        try {
+            http.serve_on_signals(listener, signals, http.ServeOptions { addr: addr }, { _ms => http.TickAction.Continue })?
+        } catch {
+            _ => {
+                std.sys.Stdio.eprintln("buarlski: the server stopped unexpectedly");
+                return 1;
+            },
+        }
+    }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        run()
+    }
+}

@@ -1,0 +1,158 @@
+namespace buarlski
+
+/// One note. The notes list in [[Data]] is kept newest-first.
+@derive(std.Json, Eq, Show)
+pub struct Note {
+    id: u64,
+    title: str = "",
+    body: str = "",
+}
+
+/// The look of the app: theme, accent colour, editor typography and optional custom CSS.
+@derive(std.Json, Eq, Show)
+pub struct Config {
+    theme: str = "dark",
+    accent: str = "#e07a5f",
+    font: str = "sans",
+    note_size: u64 = 17,
+    spacing: str = "normal",
+    width: str = "medium",
+    custom_css: str = "",
+}
+
+/// The whole database, stored as one pretty-printed `notes.json` file.
+@derive(std.Json, Eq, Show)
+pub struct Data {
+    next_id: u64 = 1,
+    notes: Vec<Note> = [],
+    config: Config = Config {},
+}
+
+/// Fields accepted when creating or updating a note.
+@derive(std.Json, Eq, Show)
+pub struct NoteInput {
+    title: str = "",
+    body: str = "",
+}
+
+/// What the client receives on load: every note and the saved customization.
+@derive(std.Json, Eq, Show)
+pub struct Snapshot {
+    notes: Vec<Note> = [],
+    config: Config = Config {},
+}
+
+@derive(Copy)
+priv enum StoreError {
+    Unreadable,
+    Unwritable,
+}
+
+/// Reads `notes.json`; a missing or blank file starts a fresh database.
+priv fn load_data(path: str) -> Data needs { std.sys.Fs } fails { StoreError } {
+    let exists: bool = try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        _ => fail StoreError.Unreadable,
+    }
+    if !exists { return Data {} }
+    let text: str = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        _ => fail StoreError.Unreadable,
+    }
+    if text.trim().is_empty() { return Data {} }
+    try {
+        std.json.decode<Data>(text)?
+    } catch {
+        _ => fail StoreError.Unreadable,
+    }
+}
+
+/// Atomically replaces `notes.json`, so a crash never leaves half a file behind.
+priv fn save_data(path: str, data: Data) needs { std.sys.Fs } fails { StoreError } {
+    try {
+        std.sys.write_text(path, std.json.encode_pretty(data))?
+    } catch {
+        _ => fail StoreError.Unwritable,
+    }
+}
+
+priv fn valid_accent(s: str) -> bool {
+    if s.len() != 4u64 && s.len() != 7u64 { return false }
+    if s.byte(0u64) != '#' { return false }
+    for i in 1..s.len() {
+        let c: u8 = s.byte(i)
+        let hex: bool = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+        if !hex { return false }
+    }
+    true
+}
+
+/// Clamps untrusted settings to values the stylesheet understands.
+priv fn sanitize_config(c: Config) -> Config {
+    let theme: str = if c.theme == "light" || c.theme == "paper" { c.theme.clone() } else { "dark" }
+    let accent: str = if valid_accent(c.accent) { c.accent.clone() } else { "#e07a5f" }
+    let font: str = if c.font == "serif" || c.font == "mono" { c.font.clone() } else { "sans" }
+    let note_size: u64 = if c.note_size < 13u64 { 13u64 } else if c.note_size > 28u64 { 28u64 } else { c.note_size }
+    let spacing: str = if c.spacing == "compact" || c.spacing == "relaxed" { c.spacing.clone() } else { "normal" }
+    let width: str = if c.width == "narrow" || c.width == "wide" { c.width.clone() } else { "medium" }
+    Config {
+        theme: theme,
+        accent: accent,
+        font: font,
+        note_size: note_size,
+        spacing: spacing,
+        width: width,
+        custom_css: c.custom_css.clone(),
+    }
+}
+
+/// Adds a note at the top of the list and returns it.
+priv fn create_note(mut data: Data, input: NoteInput) -> Note {
+    let note: Note = Note {
+        id: data.next_id,
+        title: input.title.clone(),
+        body: input.body.clone(),
+    }
+    data.next_id += 1
+    data.notes.insert(0, note.clone()) ?? ()
+    note
+}
+
+/// Replaces a note's text and moves it to the top; `None` when `id` does not exist.
+priv fn edit_note(mut data: Data, id: u64, input: NoteInput) -> Option<Note> {
+    let idx: u64 = match data.notes.find_index({ n => n.id == id }) {
+        .Some(i) => i,
+        .None => return .None,
+    }
+    let note: Note = try {
+        data.notes.remove(idx)?
+    } catch {
+        std.NotFound { .. } => return .None,
+    }
+    note.title = input.title.clone()
+    note.body = input.body.clone()
+    data.notes.insert(0, note.clone()) ?? ()
+    .Some(note)
+}
+
+/// Removes a note; `false` when `id` does not exist.
+priv fn remove_note(mut data: Data, id: u64) -> bool {
+    let idx: u64 = match data.notes.find_index({ n => n.id == id }) {
+        .Some(i) => i,
+        .None => return false,
+    }
+    try {
+        let _ = data.notes.remove(idx)?
+        true
+    } catch {
+        std.NotFound { .. } => false,
+    }
+}
+
+/// Replaces the stored settings with a sanitized copy.
+priv fn set_config(mut data: Data, input: Config) -> Config {
+    data.config = sanitize_config(input)
+    data.config.clone()
+}

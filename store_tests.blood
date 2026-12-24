@@ -1,0 +1,84 @@
+namespace buarlski
+
+test "missing file starts empty and saved notes round-trip" {
+    provide { std.sys.MemFs } {
+        let data: Data = load_data("/notes.json")?
+        assert data == Data {}
+        let first: Note = create_note(mut data, NoteInput { title: "Groceries", body: "milk, eggs" })
+        let second: Note = create_note(mut data, NoteInput { title: "Ideas", body: "build a notes app" })
+        assert first.id == 1 && second.id == 2
+        save_data("/notes.json", data)?
+        let loaded: Data = load_data("/notes.json")?
+        assert loaded == data
+        assert loaded.next_id == 3
+        assert loaded.notes.len() == 2
+        assert loaded.notes[0] == second && loaded.notes[1] == first
+    }
+}
+
+test "edit moves a note to the top and remove drops it" {
+    let data: Data = Data {}
+    let first: Note = create_note(mut data, NoteInput { title: "one", body: "first" })
+    let second: Note = create_note(mut data, NoteInput { title: "two", body: "second" })
+    let edited: Note = edit_note(mut data, first.id, NoteInput { title: "one+", body: "edited" }) ?? Note { id: 0 }
+    assert edited.id == first.id && edited.title == "one+" && edited.body == "edited"
+    assert data.notes[0] == edited && data.notes[1] == second
+    assert edit_note(mut data, 99, NoteInput {}) is .None
+    assert remove_note(mut data, second.id)
+    assert !remove_note(mut data, second.id)
+    assert data.notes.len() == 1 && data.notes[0].id == first.id
+}
+
+test "config is sanitized before it is stored" {
+    let data: Data = Data {}
+    let saved: Config = set_config(mut data, Config {
+        theme: "light",
+        accent: "#abc",
+        font: "serif",
+        note_size: 21u64,
+        spacing: "relaxed",
+        width: "wide",
+        custom_css: "body { color: red }",
+    })
+    assert saved.theme == "light" && saved.accent == "#abc"
+    assert saved.font == "serif" && saved.note_size == 21u64
+    assert saved.spacing == "relaxed" && saved.width == "wide"
+    assert saved.custom_css == "body { color: red }"
+    let bad: Config = set_config(mut data, Config {
+        theme: "neon",
+        accent: "red",
+        font: "comic",
+        note_size: 2u64,
+        spacing: "loose",
+        width: "huge",
+        custom_css: "",
+    })
+    assert bad.theme == "dark" && bad.accent == "#e07a5f"
+    assert bad.font == "sans" && bad.note_size == 13u64
+    assert bad.spacing == "normal" && bad.width == "medium"
+    assert data.config == bad
+    let big: Config = set_config(mut data, Config { note_size: 999u64, font: "mono" })
+    assert big.note_size == 28u64 && big.font == "mono"
+    assert big.theme == "dark" && big.accent == "#e07a5f" && big.spacing == "normal" && big.width == "medium"
+}
+
+test "older config files pick up defaults for newer settings" {
+    let legacy: Config = std.json.decode<Config>(r##"{"theme":"paper","accent":"#5b9bd5","custom_css":"body{}"}"##)?
+    assert legacy.theme == "paper" && legacy.accent == "#5b9bd5" && legacy.custom_css == "body{}"
+    assert legacy.font == "sans" && legacy.note_size == 17u64
+    assert legacy.spacing == "normal" && legacy.width == "medium"
+}
+
+test "a corrupt file is reported instead of overwritten" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/bad.json", "{ not json")?
+        let refused: bool = try {
+            let _ = load_data("/bad.json")?
+            false
+        } catch {
+            StoreError.Unreadable => true,
+            StoreError.Unwritable => false,
+        }
+        assert refused
+    }
+}
