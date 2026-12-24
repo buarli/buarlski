@@ -34,9 +34,13 @@ jobs:
           sh install.sh --version "$BLOOD_VERSION" --root "$HOME/.blood"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
-      - name: Check and test
+      - name: Fetch dependencies
         run: |
           blood --version
+          blood pkg fetch
+
+      - name: Check and test
+        run: |
           blood check
           blood test
 

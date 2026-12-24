@@ -47,6 +47,7 @@ Then:
 ```sh
 git clone https://github.com/buarli/buarlski.git
 cd buarlski
+blood pkg fetch                       # once: fetch the locked http dependency
 blood build buarlski.main -o buarlski
 ./buarlski
 ```
@@ -183,6 +184,7 @@ The whole app is three Blood source files plus tests:
 | `store_tests.blood`, `app_tests.blood` | unit tests and in-memory HTTP tests |
 
 ```sh
+blood pkg fetch       # once after cloning
 blood check
 blood test
 blood lint
