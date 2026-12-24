@@ -13,7 +13,7 @@ pub struct Note {
 pub struct Config {
     theme: str = "dark",
     accent: str = "#e07a5f",
-    font: str = "sans",
+    font: str = "libron",
     note_size: u64 = 17,
     spacing: str = "normal",
     width: str = "medium",
@@ -93,7 +93,7 @@ priv fn valid_accent(s: str) -> bool {
 priv fn sanitize_config(c: Config) -> Config {
     let theme: str = if c.theme == "light" || c.theme == "paper" { c.theme.clone() } else { "dark" }
     let accent: str = if valid_accent(c.accent) { c.accent.clone() } else { "#e07a5f" }
-    let font: str = if c.font == "serif" || c.font == "mono" { c.font.clone() } else { "sans" }
+    let font: str = if c.font == "sans" || c.font == "serif" || c.font == "mono" { c.font.clone() } else { "libron" }
     let note_size: u64 = if c.note_size < 13u64 { 13u64 } else if c.note_size > 28u64 { 28u64 } else { c.note_size }
     let spacing: str = if c.spacing == "compact" || c.spacing == "relaxed" { c.spacing.clone() } else { "normal" }
     let width: str = if c.width == "narrow" || c.width == "wide" { c.width.clone() } else { "medium" }

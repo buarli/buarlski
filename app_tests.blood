@@ -20,7 +20,9 @@ test "serves the app shell and reports missing routes" {
 
             let css: http.Response = http.call(.Get, "/app.css")
             assert css.status == 200 && css.content_type.starts_with("text/css")
-            assert response_text(css).contains("--note-size")
+            let css_text: str = response_text(css)
+            assert css_text.contains("--note-size") && css_text.contains("@font-face")
+            assert css_text.contains("/fonts/libron-regular.woff2") && css_text.contains("--font-libron")
 
             let js: http.Response = http.call(.Get, "/app.js")
             assert js.status == 200 && js.content_type.starts_with("text/javascript")
@@ -31,6 +33,23 @@ test "serves the app shell and reports missing routes" {
 
             let wrong_method: http.Response = http.call(.Post, "/api/notes/1", "Content-Type: application/json", "{}")
             assert wrong_method.status == 405
+
+            let regular: http.Response = http.call(.Get, "/fonts/libron-regular.woff2")
+            assert regular.status == 200 && regular.content_type == "font/woff2"
+            let regular_bytes: u64 = match regular.body {
+                http.Body.Bytes(bytes) => bytes.len(),
+                _ => 0u64,
+            }
+            assert regular_bytes == 63032u64
+            assert regular.header("Cache-Control") == .Some("public, max-age=31536000, immutable")
+            let bold: http.Response = http.call(.Get, "/fonts/libron-bold.woff2")
+            assert bold.status == 200 && bold.content_type == "font/woff2"
+            let italic: http.Response = http.call(.Get, "/fonts/libron-italic.woff2")
+            assert italic.status == 200 && italic.content_type == "font/woff2"
+            let bold_italic: http.Response = http.call(.Get, "/fonts/libron-bold-italic.woff2")
+            assert bold_italic.status == 200 && bold_italic.content_type == "font/woff2"
+            let font_wrong_method: http.Response = http.call(.Post, "/fonts/libron-regular.woff2", "Content-Type: application/json", "{}")
+            assert font_wrong_method.status == 405
         }
     }
 }
@@ -76,7 +95,7 @@ test "API creates, edits, reorders, deletes and persists notes and settings" {
             assert bad_cfg_res.status == 200
             let bad_cfg: Config = std.json.decode<Config>(response_text(bad_cfg_res))?
             assert bad_cfg.theme == "dark" && bad_cfg.accent == "#e07a5f" && bad_cfg.custom_css == ""
-            assert bad_cfg.font == "sans" && bad_cfg.note_size == 17u64
+            assert bad_cfg.font == "libron" && bad_cfg.note_size == 17u64
             assert bad_cfg.spacing == "normal" && bad_cfg.width == "medium"
 
             let clamp_res: http.Response = http.call(.Put, "/api/config", "Content-Type: application/json", r#"{"font":"mono","note_size":99,"spacing":"compact","width":"narrow","theme":"nope"}"#)
@@ -132,7 +151,7 @@ test "a prepared data file loads on startup and ids continue after it" {
             let snap: Snapshot = std.json.decode<Snapshot>(response_text(snap_res))?
             assert snap.notes.len() == 1 && snap.notes[0].id == 4 && snap.notes[0].title == "Written earlier"
             assert snap.config.theme == "light" && snap.config.accent == "#7fa37a"
-            assert snap.config.font == "sans" && snap.config.note_size == 17u64
+            assert snap.config.font == "libron" && snap.config.note_size == 17u64
             assert snap.config.spacing == "normal" && snap.config.width == "medium"
             assert snap.config.custom_css == "body { color: inherit }"
 

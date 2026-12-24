@@ -7,7 +7,8 @@ Written in [Blood](https://github.com/anomalyco/blood) as one ~1 MB binary with 
 
 - **Local by default** — notes and settings live in one plain JSON file on your PC. No account, no cloud, no telemetry.
 - **Simple editor** — title, body, autosave, search, newest first, keyboard shortcuts.
-- **Make it yours** — dark / light / paper themes, accent colours, note font, text size, line spacing, page width, and raw custom CSS.
+- **Make it yours** — dark / light / paper themes, accent colours, note font (Libron, Sans, Serif, Mono), text size, line spacing, page width, and raw custom CSS.
+- **Bundled reading font** — [Libron](https://github.com/nicoverbruggen/libron) ships inside the binary, so notes look the same on every device with no web-font CDN.
 - **Tiny and fast** — embeds the whole UI and HTTP server; nothing to install besides glibc.
 - **Works on your phone too** — responsive layout, and you can open it over your local network.
 
@@ -27,7 +28,7 @@ The installer downloads the latest release for your architecture, verifies its S
 `SHA256SUMS.txt`, and puts `buarlski` in `~/.local/bin`. Options:
 
 ```sh
-sh install.sh --version v0.1.0   # pick a specific release
+sh install.sh --version v0.2.0   # pick a specific release
 sh install.sh --dir ~/bin        # install somewhere else
 ```
 
@@ -97,7 +98,7 @@ can back up, sync, or edit by hand:
   "config": {
     "theme": "dark",
     "accent": "#e07a5f",
-    "font": "sans",
+    "font": "libron",
     "note_size": 17,
     "spacing": "normal",
     "width": "medium",
@@ -116,7 +117,7 @@ the defaults.
 | --- | --- | --- |
 | Theme | Dark, Light, Paper | Dark |
 | Accent colour | 8 presets or any custom colour | `#e07a5f` |
-| Note font | Sans, Serif, Mono | Sans |
+| Note font | Libron, Sans, Serif, Mono | Libron |
 | Text size | 13–28 px | 17 px |
 | Line spacing | Compact (1.5), Normal (1.75), Relaxed (2.0) | Normal |
 | Page width | Narrow (620 px), Medium (800 px), Wide (1040 px) | Medium |
@@ -128,7 +129,8 @@ Everything above is driven by CSS variables, so custom CSS can override any of i
 
 | Variable | Default | Controls |
 | --- | --- | --- |
-| `--font-note` | UI sans stack | note title and body font |
+| `--font-note` | `var(--font-libron)` | note title and body font |
+| `--font-libron` | `"Libron"`, then serif fallbacks | the bundled Libron font stack |
 | `--note-size` | `17px` | note body text size |
 | `--line` | `1.75` | note body line height |
 | `--doc-width` | `800px` | editor column width |
@@ -136,6 +138,8 @@ Everything above is driven by CSS variables, so custom CSS can override any of i
 | `--radius` | `10px` | corner rounding |
 | `--bg`, `--bg-soft`, `--panel`, `--panel-2`, `--text`, `--muted`, `--border` | per theme | colours |
 | `--font-ui`, `--font-mono` | system stacks | interface fonts |
+
+The buttons and sidebar stay on the system sans stack by default; add `:root { --font-ui: var(--font-libron); }` to Custom CSS if you want Libron everywhere.
 
 For example:
 
@@ -195,6 +199,11 @@ Releases are automated: pushing a tag like `v0.1.1` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which tests the code, builds
 Linux x86-64 and arm64 binaries, and publishes them with `SHA256SUMS.txt` on the Releases page.
 
+## Credits
+
+- [Libron](https://github.com/nicoverbruggen/libron) by Nico Verbruggen, a reading-optimised serif based on Readerly and Newsreader — SIL Open Font License 1.1. The four WOFF2 files are embedded in the binary; see [`fonts/OFL.txt`](fonts/OFL.txt) and [`fonts/README.md`](fonts/README.md).
+- Built with [Blood](https://github.com/anomalyco/blood).
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) for the app. The bundled Libron font is under the [SIL Open Font License 1.1](fonts/OFL.txt).

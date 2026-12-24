@@ -87,6 +87,22 @@ priv fn asset_response(content_type: str, body: str) -> http.Response {
         .with_header("Cache-Control", "no-cache")
 }
 
+/// Decodes one embedded WOFF2 font and hands it out with a long-lived cache header.
+priv fn font_response(encoded: str) -> http.Response {
+    let raw: Vec<u8> = std.bytes.of_str(encoded)
+    let decoded: Option<Vec<u8>> = try {
+        .Some(std.enc.base64_decode_vec(raw.view_of(), std.enc.Base64.Standard)?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+    match decoded {
+        .Some(bytes) => http.Response.bytes(200u16, move bytes)
+            .with_content_type("font/woff2")
+            .with_header("Cache-Control", "public, max-age=31536000, immutable"),
+        .None => error_response(500u16, "Font unavailable"),
+    }
+}
+
 /// The HTTP application: static UI assets plus the small JSON API.
 priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str): http.App needs { std.sys.Fs } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
@@ -98,6 +114,10 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
         b.add(http.Method.Put, "/api/notes/{id}", 5u32)?
         b.add(http.Method.Delete, "/api/notes/{id}", 6u32)?
         b.add(http.Method.Put, "/api/config", 7u32)?
+        b.add(http.Method.Get, "/fonts/libron-regular.woff2", 8u32)?
+        b.add(http.Method.Get, "/fonts/libron-bold.woff2", 9u32)?
+        b.add(http.Method.Get, "/fonts/libron-italic.woff2", 10u32)?
+        b.add(http.Method.Get, "/fonts/libron-bold-italic.woff2", 11u32)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -108,6 +128,10 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
             0u32 => asset_response("text/html; charset=utf-8", INDEX_HTML.clone()),
             1u32 => asset_response("text/css; charset=utf-8", APP_CSS.clone()),
             2u32 => asset_response("text/javascript; charset=utf-8", APP_JS.clone()),
+            8u32 => font_response(LIBRON_REGULAR_WOFF2_B64),
+            9u32 => font_response(LIBRON_BOLD_WOFF2_B64),
+            10u32 => font_response(LIBRON_ITALIC_WOFF2_B64),
+            11u32 => font_response(LIBRON_BOLD_ITALIC_WOFF2_B64),
             3u32 => {
                 let snapshot: Snapshot = std.sync.Shared.with_mutex<Data, Snapshot>(state, |mut data: Data| -> Snapshot {
                     Snapshot { notes: data.notes.clone(), config: data.config.clone() }

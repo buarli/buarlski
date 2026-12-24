@@ -54,18 +54,22 @@ test "config is sanitized before it is stored" {
         custom_css: "",
     })
     assert bad.theme == "dark" && bad.accent == "#e07a5f"
-    assert bad.font == "sans" && bad.note_size == 13u64
+    assert bad.font == "libron" && bad.note_size == 13u64
     assert bad.spacing == "normal" && bad.width == "medium"
     assert data.config == bad
     let big: Config = set_config(mut data, Config { note_size: 999u64, font: "mono" })
     assert big.note_size == 28u64 && big.font == "mono"
     assert big.theme == "dark" && big.accent == "#e07a5f" && big.spacing == "normal" && big.width == "medium"
+    let plain: Config = set_config(mut data, Config {})
+    assert plain.font == "libron" && plain.theme == "dark" && plain.note_size == 17u64
+    let sans: Config = set_config(mut data, Config { font: "sans" })
+    assert sans.font == "sans"
 }
 
 test "older config files pick up defaults for newer settings" {
     let legacy: Config = std.json.decode<Config>(r##"{"theme":"paper","accent":"#5b9bd5","custom_css":"body{}"}"##)?
     assert legacy.theme == "paper" && legacy.accent == "#5b9bd5" && legacy.custom_css == "body{}"
-    assert legacy.font == "sans" && legacy.note_size == 17u64
+    assert legacy.font == "libron" && legacy.note_size == 17u64
     assert legacy.spacing == "normal" && legacy.width == "medium"
 }
 
