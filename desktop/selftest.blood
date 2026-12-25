@@ -14,6 +14,61 @@ priv fn check(cond: bool, label: str) -> u64 needs { std.sys.Stdio } {
     }
 }
 
+/// Body-row checks kept in their own function so `selftest_run` stays within the compiler's
+/// nesting limit: Enter moves down a row, a full row wraps onto the row below, and a leading
+/// colon (Shift+. on a German keyboard) starts a Stichpunkt bullet.
+priv fn selftest_body_checks(mut w: ui.Scene<DesktopMsg>, mut app: Desktop, mut sh: ui.Window, text: ui.OutlineText, path: str) -> u64 needs { std.sys.Fs, std.sys.Stdio } {
+    let fails: u64 = 0u64
+    let main = ui.key("root").child("layout").child("main")
+    let title_id = main.child("note-title")
+    let body_fields = main.child("note-body-fields")
+    let body_id = body_fields.child("note-body")
+    let body_line2_id = body_fields.child("note-body-1")
+    let body_line3_id = body_fields.child("note-body-2")
+    let body_line4_id = body_fields.child("note-body-3")
+    let body_line5_id = body_fields.child("note-body-4")
+
+    // Enter moves from the title into the body, and Enter in a body row moves to the next row.
+    w.input_with(mut app, .Focus { id: title_id }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    w.input_with(mut app, .Key { key: ui.KeyIn.Enter }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(ui.Scene.focused(w) == body_id, "Enter in the title moves focus to the first body row")
+    w.input_with(mut app, .Focus { id: body_line2_id }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    w.input_with(mut app, .Key { key: ui.KeyIn.Enter }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(ui.Scene.focused(w) == body_line3_id, "Enter in a body row moves focus to the next row")
+
+    // A full body row wraps its overflow onto the row below and typing continues there.
+    let long_line: str = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau"
+    fails += check(w.edit_field_with(mut app, body_line3_id, ui.FieldChange { operation: .Type, text: long_line.clone(), selection: ui.FieldSelection { anchor: 0u64, caret: 0u64 } }, desktop_draw, desktop_on), "full body row accepts typing")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    let wrapped: Vec<str> = app.body.split("\n")
+    fails += check(wrapped.len() == 4u64 && wrapped[2].len() > 0u64 && wrapped[3].len() > 0u64 && "${wrapped[2]} ${wrapped[3]}" == long_line, "typing past the row width wraps onto the next body line")
+    fails += check(ui.Scene.focused(w) == body_line4_id, "wrapping a body row moves the caret to the row below")
+    let tail_line: str = wrapped[3].clone()
+    fails += check(w.edit_field_with(mut app, body_line4_id, ui.FieldChange { operation: .Type, text: " end", selection: ui.FieldSelection { anchor: tail_line.len, caret: tail_line.len } }, desktop_draw, desktop_on), "continuation body row accepts typing")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    let after_wrap: Vec<str> = app.body.split("\n")
+    fails += check(after_wrap.len() == 4u64 && after_wrap[3] == "${tail_line} end" && ui.Scene.focused(w) == body_line4_id, "typing continues on the wrapped row")
+    fails += check((buarlski.load_data(path) ?? buarlski.Data {}).notes[0].body == app.body, "wrapped body persisted")
+
+    // Shift+. (":") at the start of a body row starts a Stichpunkt bullet.
+    w.input_with(mut app, .Focus { id: body_line5_id }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(w.edit_field_with(mut app, body_line5_id, ui.FieldChange { operation: .Type, text: ":", selection: ui.FieldSelection { anchor: 0u64, caret: 0u64 } }, desktop_draw, desktop_on), "typing a colon in a body row is accepted")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.body.split("\n")[4] == "• " && ui.Scene.focused(w) == body_line5_id, "a leading colon in a body row becomes a bullet")
+    fails += check(w.edit_field_with(mut app, body_line5_id, ui.FieldChange { operation: .Type, text: " ", selection: ui.FieldSelection { anchor: 4u64, caret: 4u64 } }, desktop_draw, desktop_on), "typing a space after the bullet is accepted")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.body.split("\n")[4] == "• ", "a space after the auto bullet keeps a single space")
+    fails += check(w.edit_field_with(mut app, body_line5_id, ui.FieldChange { operation: .Type, text: "item", selection: ui.FieldSelection { anchor: 4u64, caret: 4u64 } }, desktop_draw, desktop_on), "typing the bullet text is accepted")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.body.split("\n")[4] == "• item" && ui.Scene.focused(w) == body_line5_id, "bullet text lands on the same row")
+    fails
+}
+
 pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let base: str = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
     let dir: str = std.path.join(base, "buarlski-desktop-selftest")
@@ -128,6 +183,9 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let disk2b: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
     fails += check(app.body == "Body line\nSecond line" && disk2b.notes[0].body == "Body line\nSecond line", "multi-line body persisted")
     fails += check(disk2b.todos.len() == 0u64 && disk2b.config.accent == "#8b7fd6", "saving keeps todos empty and config intact")
+
+    // --- Enter navigation, wrapping body rows and Stichpunkt bullets.
+    fails += selftest_body_checks(mut w, mut app, mut sh, text, path)
 
     // --- Hovering a sidebar note shows the reading preview card.
     let .Some(old_row_r) = w.rect_of(sidebar.child("list").child("note-4")) else { assert false; return 1u8 }

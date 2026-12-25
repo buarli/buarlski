@@ -6,12 +6,12 @@ Written in [Blood](https://github.com/anomalyco/blood) as one ~1 MB web binary p
 ![buarlski screenshot](docs/screenshot.png)
 
 - **Local by default** — notes, to-dos and settings live in one plain JSON file on your PC. No account, no cloud, no telemetry.
-- **Simple editor** — title, body, autosave, search, newest first, keyboard shortcuts, and hover-preview cards that let you read a note (or to-do) right from the list without opening it.
+- **Simple editor** — title, body, autosave, search, newest first, keyboard shortcuts, and hover-preview cards that let you read a note (or to-do) right from the list without opening it. A leading `:` (Shift+`.` on a German keyboard) starts a Stichpunkt bullet.
 - **To-do lists** — a second list beside your notes: add, check off, delete, clear completed, search, with a progress bar. Notes and to-dos live in the same file and browser tab, and the chosen note font also styles the To-dos page (web and desktop), while the surrounding interface stays in Libron. The **New note** / **Add to-do** buttons wear a **+1** badge on the left.
-- **Native desktop app** — `buarlski-desktop` is a real Blood `pkg/ui` window (no browser, no Electron) that opens the same `notes.json`, so you can switch between the web and desktop views freely. The installer adds a launcher entry and icon, so it shows up in app launchers such as Quickshell, rofi, wofi, GNOME and KDE. The desktop note editor shows eight body lines under **Body**.
+- **Native desktop app** — `buarlski-desktop` is a real Blood `pkg/ui` window (no browser, no Electron) that opens the same `notes.json`, so you can switch between the web and desktop views freely. The installer adds a launcher entry and icon, so it shows up in app launchers such as Quickshell, rofi, wofi, GNOME and KDE. The desktop note editor shows eight body lines under **Body**: a full line wraps its overflow onto the line below, `Enter` moves down a line, and a leading `:` makes a Stichpunkt bullet.
 - **A theme page worth visiting** — 25 hand-tuned themes, including T3 Code Dark/Soft/Light/Soft Light (near-black neutrals + electric blue), Tokyo Night, Cappuccino, Catppuccin Mocha/Latte, Nord, Dracula, Gruvbox Dark/Light, Everforest, Rosé Pine/Dawn, One Dark, GitHub Dark/Light, Monokai, Kanagawa, Carbon and Solarized Light, sorted into **Light themes** and **Dark themes** (with All / Light / Dark filter chips), live previews, any accent colour, separate **wallpapers for Notes and To-dos**, text size, line spacing, page width, raw custom CSS, and eight note fonts. Works in the web app; the desktop app switches its palette, accent, note font and wallpapers from the same page.
 - **Bundled fonts** — [Libron](https://github.com/nicoverbruggen/libron), [Departure Mono](https://departuremono.com), JetBrains Mono, Fraunces and Atkinson Hyperlegible ship inside the binary, so notes look the same everywhere with no web-font CDN. The interface itself (brand, tabs, buttons, labels, hints, settings) is set in Libron; the chosen note font styles notes and the To-dos page.
-- **Smooth by default** — eased transitions with a touch of motion blur for theme changes, list switches, sidebar entries, note swaps, hover previews, checkboxes, buttons and dialogs, plus full `prefers-reduced-motion` support. The desktop app fades and slides new rows, cards, wallpapers and its hover preview card in with spring curves.
+- **Smooth by default** — eased transitions with a touch of motion blur for theme changes, list switches, sidebar entries, note swaps, hover previews, checkboxes, buttons and dialogs, plus full `prefers-reduced-motion` support. Hover feedback answers the pointer almost at once: hovering a note or to-do title washes it in the same translucent accent tint as the selected row (just lighter), buttons underline their label, and the desktop app's hover preview card is there within a tenth of a second.
 - **Tiny and fast** — the web app embeds the whole UI and HTTP server; nothing to install besides glibc. The desktop app is a single ~1.6 MB binary plus the wgpu-native renderer library.
 - **Works on your phone too** — responsive layout, and you can open the web app over your local network.
 
@@ -41,7 +41,7 @@ The installer downloads the latest release for your architecture, verifies its S
 Options:
 
 ```sh
-sh install.sh --version v0.7.0   # pick a specific release
+sh install.sh --version v0.8.0   # pick a specific release
 sh install.sh --dir ~/bin        # install somewhere else (library goes to <parent>/lib/buarlski)
 ```
 
@@ -153,10 +153,12 @@ buarlski-desktop
 ```
 
 The native window shows the same sidebar with a **Notes / To-dos** switch, the notes editor (title
-field, eight **Body** lines, **+1 New note**, **Delete note**) and the to-do list (input, **Add**,
-checkboxes, **Delete**, **Clear completed**, progress bar). Hovering a note or to-do in the sidebar
-(or a to-do card in the list) opens a reading preview card with the note title and body or the
-full to-do text. Everything saves automatically to the same
+field, eight **Body** lines, **+1 New note**, **-1 Delete note**) and the to-do list (input, **Add**,
+checkboxes, **Delete**, **Clear completed**, progress bar). Hovering a note or to-do title washes it
+in a translucent accent tint (lighter than the selected row) and hovering a button underlines its
+label; the accent action buttons are leaf-shaped pebbles with their label centred. Hovering a note
+or to-do in the sidebar (or a to-do card in the list) opens a reading preview card with the note
+title and body or the full to-do text. Everything saves automatically to the same
 `notes.json` as the web app, so you can use whichever view you like — even at the same time: both
 apps re-read the file before every change and apply only their own edit on top, so edits made in
 the other one are kept.
@@ -180,9 +182,12 @@ through `notes.json`.
 ![buarlski desktop to-dos page using Departure Mono](docs/desktop-todos.png)
 
 The desktop **Body** area is a stack of eight single-line fields (the current `pkg/ui` simple
-field is single-line), so you can write and read eight lines of a note in the native app; the web
-app handles arbitrary long-form notes. Both views share the same data, so nothing is lost by
-switching. After installing, look for **buarlski** in your app
+field is single-line), so you can write and read eight lines of a note in the native app. Each row
+knows its real text width and the body font's measured character advances: when a line is full the
+overflow wraps onto the line below and the caret follows it, `Enter` moves down a line (from the
+title into the first body line, too), and typing `:` (Shift+`.` on a German keyboard) at the start
+of a line turns it into a `• ` Stichpunkt bullet. The web app handles arbitrary long-form notes.
+Both views share the same data, so nothing is lost by switching. After installing, look for **buarlski** in your app
 launcher (Quickshell apps tab, rofi, wofi, …); `buarlski.desktop` points `Exec=` at the installed
 binary.
 
@@ -400,8 +405,10 @@ cross-fades the editor text (and animates the picked font card) instead of snapp
 cards lift on hover and stagger into view, checkboxes pop when ticked, buttons, dialogs and toasts
 use the same eased timing, and press feedback is immediate with the pointer cursor shown on every
 clickable control. The desktop app shows hand cursors over buttons, an I-beam over text fields and
-distinct pressed colours on every control, and fades/slides rows, cards, wallpapers and its hover
-preview card in with spring curves. The web animations are plain CSS and respect
+distinct pressed colours on every control, washes hovered note/to-do titles in a translucent accent
+tint, underlines hovered buttons, and fades/slides rows, cards, wallpapers and its hover preview card
+in with spring curves — hover fills, underlines and the preview card use a 0.1 s curve so they keep
+up with the pointer instead of trailing it. The web animations are plain CSS and respect
 `prefers-reduced-motion: reduce`, which turns animations and smooth scrolling off.
 
 ## Keyboard shortcuts
@@ -411,7 +418,8 @@ preview card in with spring curves. The web animations are plain CSS and respect
 | `Ctrl+N` / `Cmd+N` | New note (in To-dos mode: focus the new-to-do box; the desktop app also creates one) |
 | `Ctrl+K` / `Cmd+K` | Focus search |
 | `Ctrl+S` / `Cmd+S` | Save the current note now (desktop: save immediately) |
-| `Enter` | In To-dos mode: add the to-do; in the search box: open the first result |
+| `Enter` | In To-dos mode: add the to-do; in the search box: open the first result; in the title or a desktop body line: move the caret down one line |
+| `:` (Shift+`.`) | At the start of a body line: turn it into a `• ` Stichpunkt bullet (web and desktop) |
 | `Esc` | Clear search / the to-do box, or close the open dialog (theme page included; reverts unsaved previews) |
 | `↓` / `↑` / `Home` / `End` | Move through sidebar results |
 
@@ -476,7 +484,7 @@ BLOOD_CC=~/.local/bin/wgpu-cc blood build buarlski_desktop.main -o buarlski-desk
 BUARLSKI_DATA=/tmp/buarlski-shot ./buarlski-desktop --themes --screenshot /tmp/themes.png
 ```
 
-Releases are automated: pushing a tag like `v0.7.0` runs
+Releases are automated: pushing a tag like `v0.8.0` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks and tests the code,
 builds the web app plus the desktop app (with Clang 19 and wgpu-native v29) for Linux x86-64 and
 arm64, smoke-runs the desktop self-test from the staged archive, and publishes the tarballs with

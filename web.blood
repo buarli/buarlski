@@ -488,7 +488,7 @@ kbd {
 .new-btn {
   display: flex; align-items: center; gap: 8px;
   width: 100%; height: 38px; padding: 0 11px;
-  border: 0; border-radius: var(--radius);
+  border: 0; border-radius: 19px 10px 19px 10px;
   background: var(--accent); color: var(--accent-fg);
   font-weight: 600; font-size: 14px; letter-spacing: -0.01em;
   cursor: pointer;
@@ -496,6 +496,7 @@ kbd {
   transition: transform 0.12s, filter 0.15s;
 }
 .new-btn:hover { filter: brightness(1.06); }
+.new-btn:hover > span:not(.plus-one) { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 .new-btn:active { transform: translateY(1px); }
 .new-btn span { flex: 1; text-align: left; }
 .new-btn kbd { opacity: 0.72; }
@@ -525,8 +526,9 @@ kbd {
   background: transparent; text-align: left; cursor: pointer;
   transition: background 0.12s;
 }
-.note-item:hover { background: var(--hover); }
+.note-item:hover { background: color-mix(in srgb, var(--accent) 11%, transparent); }
 .note-item.active { background: color-mix(in srgb, var(--accent) 17%, transparent); }
+.note-item.active:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .note-item.active::before {
   content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px;
   border-radius: 0 3px 3px 0; background: var(--accent);
@@ -704,9 +706,9 @@ kbd {
   box-shadow: 0 24px 60px -16px var(--shadow), 0 4px 14px -6px var(--shadow);
   backdrop-filter: blur(14px);
   pointer-events: none;
-  opacity: 0; transform: translateX(-10px) scale(0.965);
-  filter: blur(6px);
-  transition: opacity 0.2s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
+  opacity: 0; transform: translateX(-6px) scale(0.98);
+  filter: blur(3px);
+  transition: opacity 0.12s ease, transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.12s ease;
   will-change: opacity, transform, filter;
 }
 .hover-preview.show { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
@@ -958,8 +960,9 @@ kbd {
 .btn:active { transform: translateY(1px) scale(0.985); }
 .btn.ghost { background: transparent; color: var(--muted); }
 .btn.ghost:hover { background: var(--hover); color: var(--text); }
-.btn.primary { background: var(--accent); color: var(--accent-fg); padding: 0 16px; box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--accent) 75%, transparent); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); padding: 0 16px; border-radius: 18px 10px 18px 10px; box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--accent) 75%, transparent); }
 .btn.primary:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.btn:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 .btn.danger-solid { background: #e5484d; color: #fff; padding: 0 16px; }
 .btn.danger-solid:hover { filter: brightness(1.08); }
 .btn:disabled { opacity: 0.55; cursor: default; transform: none; }
@@ -2820,8 +2823,27 @@ const APP_JS: str = r##"(() => {
     els.themeBtn.addEventListener('click', openSettings);
     els.deleteBtn.addEventListener('click', openDeleteDialog);
 
+    /// Typing ":" (Shift+. on a German keyboard) at the start of a body line turns it into a
+    /// Stichpunkt bullet, and the space typed right after the auto bullet is swallowed so "• "
+    /// keeps a single trailing space.
+    function onBodyInput(e) {
+      const ta = els.body;
+      if (e && e.inputType === 'insertText' && !e.isComposing && (e.data === ':' || e.data === ' ') && ta.selectionStart === ta.selectionEnd) {
+        const pos = ta.selectionStart;
+        const before = ta.value.slice(0, pos);
+        const lineStart = before.lastIndexOf('\n') + 1;
+        const line = before.slice(lineStart);
+        if ((e.data === ':' && line === ':') || (e.data === ' ' && line === '•  ')) {
+          ta.value = before.slice(0, lineStart) + '• ' + ta.value.slice(pos);
+          const caret = lineStart + 2;
+          ta.setSelectionRange(caret, caret);
+        }
+      }
+      onEdit();
+    }
+
     els.title.addEventListener('input', onEdit);
-    els.body.addEventListener('input', onEdit);
+    els.body.addEventListener('input', onBodyInput);
     els.title.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();

@@ -18,6 +18,11 @@ enum DesktopMsg {
     SetNotesWallpaper { id: str }
     SetTodosWallpaper { id: str }
     BodyLineChanged { index: u64, value: str }
+    /// A body edit that reflowed text onto the rows below (`value` is the whole new body,
+    /// `focus` the body row that should take the caret next).
+    BodyEdit { value: str, focus: u64 }
+    /// Enter in the title or a body row: put the caret in body row `index`.
+    FocusBody { index: u64 }
     TodoDraftChanged { value: str }
     AddTodo
     FocusTodo
@@ -61,6 +66,16 @@ priv fn title_field_id() -> ui.Id {
 
 priv fn todo_input_id() -> ui.Id {
     main_id().child("add").child("todo-input")
+}
+
+/// Key of body row `index` inside the "note-body-fields" column (row 0 keeps the bare
+/// "note-body" key so existing shortcuts and the self-test keep working).
+priv fn body_row_key(index: u64) -> str {
+    if index == 0u64 { "note-body" } else { "note-body-${index}" }
+}
+
+priv fn body_row_id(index: u64) -> ui.Id {
+    main_id().child("note-body-fields").child(body_row_key(index))
 }
 
 // ------------------------------------------------------------------ fonts & pointer cursor
@@ -249,14 +264,6 @@ priv fn reconcile_selection(mut s: Desktop) {
 
 priv fn on_title(move value: str) -> DesktopMsg { .TitleChanged { value: move value } }
 priv fn on_body(move value: str) -> DesktopMsg { .BodyChanged { value: move value } }
-priv fn on_body_0(move value: str) -> DesktopMsg { .BodyLineChanged { index: 0u64, value: move value } }
-priv fn on_body_1(move value: str) -> DesktopMsg { .BodyLineChanged { index: 1u64, value: move value } }
-priv fn on_body_2(move value: str) -> DesktopMsg { .BodyLineChanged { index: 2u64, value: move value } }
-priv fn on_body_3(move value: str) -> DesktopMsg { .BodyLineChanged { index: 3u64, value: move value } }
-priv fn on_body_4(move value: str) -> DesktopMsg { .BodyLineChanged { index: 4u64, value: move value } }
-priv fn on_body_5(move value: str) -> DesktopMsg { .BodyLineChanged { index: 5u64, value: move value } }
-priv fn on_body_6(move value: str) -> DesktopMsg { .BodyLineChanged { index: 6u64, value: move value } }
-priv fn on_body_7(move value: str) -> DesktopMsg { .BodyLineChanged { index: 7u64, value: move value } }
 priv fn on_todo_draft(move value: str) -> DesktopMsg { .TodoDraftChanged { value: move value } }
 
 /// How many single-line editor rows the desktop note body shows at once.
@@ -279,6 +286,130 @@ priv fn set_body_line(body: str, index: u64, value: str) -> str {
         else { out.push("") }
     }
     std.text.join(out, "\n")
+}
+
+/// Body text width in points available inside one body row for a window `vw` points wide:
+/// sidebar 264, main padding 28 per side, field padding 10 per side, plus a few points of slack
+/// for the caret so a full row wraps before its field starts scrolling sideways.
+priv fn body_text_width(vw: f32) -> f32 {
+    let w: f32 = vw - 348.0
+    if w > 80.0 { w } else { 80.0 }
+}
+
+/// Advance width of one character outside the measured Latin-1 table (bullets, curly quotes,
+/// symbols): a little over half an em, close enough to keep wrapping stable for them.
+const BODY_FALLBACK_ADV: f32 = 8.8
+
+/// Measures every printable Latin-1 character in `font` once per frame, so the field callbacks
+/// created during draw can wrap a line to the field's real width without holding the view.
+priv fn char_widths<Msg>(mut v: ui.View<Msg>, font: ui.Font) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity<f32>(224u64)
+    for cp in 0x20u32..=0xFFu32 {
+        out.push(v.measure_text(std.text.from_scalar(cp), font))
+    }
+    out
+}
+
+priv fn glyph_advance(cp: u32, widths: [f32], fallback: f32) -> f32 {
+    if cp >= 0x20u32 && cp <= 0xFFu32 {
+        let w: f32 = widths[(cp - 0x20u32).to_u64()]
+        if w > 0.0 { return w }
+    }
+    if cp == 0x2009u32 { return fallback * 0.5 }
+    fallback
+}
+
+/// Splits `text` into rows no wider than `avail` points: breaks after the last space that fits,
+/// or mid-word when one word is wider than a whole row. Never produces more than `max_rows`
+/// rows; whatever is left when the budget runs out stays on the final (possibly sideways
+/// scrolling) row. Empty text is one empty row.
+priv fn wrap_to_width(text: str, widths: [f32], avail: f32, fallback: f32, max_rows: u64) -> Vec<str> {
+    let rows: Vec<str> = []
+    if max_rows == 0u64 { rows.push(text.clone()); return rows }
+    let n: u64 = text.len()
+    let row_start: u64 = 0u64
+    let row_w: f32 = 0.0
+    let space_at: u64 = 0u64
+    let i: u64 = 0u64
+    while i < n {
+        if rows.len() + 1u64 >= max_rows {
+            rows.push(text[row_start..n].clone())
+            return rows
+        }
+        let d = std.text.decode_char(text, i)
+        let cp: u32 = d.c
+        let cw: f32 = glyph_advance(cp, widths, fallback)
+        if cp == 0x20u32 {
+            if row_w + cw > avail && i > row_start {
+                rows.push(text[row_start..i].clone())
+                row_start = i + d.len
+                i = i + d.len
+                row_w = 0.0
+                space_at = 0u64
+                continue
+            }
+            row_w = row_w + cw
+            if i > row_start { space_at = i + d.len }
+            i = i + d.len
+            continue
+        }
+        if row_w + cw > avail && i > row_start {
+            if space_at > row_start && space_at <= i {
+                rows.push(text[row_start..space_at - 1u64].clone())
+                row_start = space_at
+                row_w = 0.0
+                space_at = 0u64
+                continue
+            }
+            rows.push(text[row_start..i].clone())
+            row_start = i
+            row_w = 0.0
+            space_at = 0u64
+            continue
+        }
+        row_w = row_w + cw
+        i = i + d.len
+    }
+    rows.push(text[row_start..n].clone())
+    rows
+}
+
+/// Turns a line that starts with ":" (Shift+. on a German keyboard) into a Stichpunkt bullet, and
+/// swallows the extra space typed right after the auto-inserted bullet so "• " keeps one space.
+priv fn bulletize(value: str) -> str {
+    if value.starts_with(":") {
+        let rest: str = value[1u64..].clone()
+        if rest.starts_with(" ") { return "• ${rest[1u64..].clone()}" }
+        return "• ${rest}"
+    }
+    if value.starts_with("•  ") { return "• ${value[5u64..].clone()}" }
+    value.clone()
+}
+
+/// Message a body row sends after an edit: a leading ":" becomes a bullet, and text that no
+/// longer fits the row is reflowed onto the rows below (an existing row keeps its own text after
+/// the overflow, separated by a space, so nothing is overwritten).
+priv fn body_line_msg(index: u64, value: str, body: str, widths: [f32], avail: f32) -> DesktopMsg {
+    let text: str = bulletize(value)
+    let rows: Vec<str> = wrap_to_width(text, widths, avail, BODY_FALLBACK_ADV, BODY_ROWS - index)
+    if rows.len() <= 1u64 {
+        return DesktopMsg.BodyLineChanged { index, value: rows[0].clone() }
+    }
+    let lines: Vec<str> = body.split("\n")
+    let n: u64 = if lines.len() > index + rows.len() { lines.len() } else { index + rows.len() }
+    let out: Vec<str> = []
+    for k in 0..n {
+        if k < index { out.push(lines[k].clone()) }
+        else if k == index { out.push(rows[0].clone()) }
+        else if k < index + rows.len() {
+            let j: u64 = k - index
+            let tail: str = if k < lines.len() { lines[k].clone() } else { "" }
+            if tail.is_empty() { out.push(rows[j].clone()) }
+            else { out.push("${rows[j]} ${tail}") }
+        }
+        else { out.push(lines[k].clone()) }
+    }
+    DesktopMsg.BodyEdit { value: std.text.join(out, "\n"), focus: index + rows.len() - 1u64 }
 }
 
 /// Wraps `text` into short lines for the hover preview card: explicit line breaks are kept and
@@ -446,6 +577,22 @@ priv fn desktop_on(mut s: Desktop, move msg: DesktopMsg, move cmds: ui.Cmds<Desk
                     .None => reconcile_selection(mut s),
                 }
             }
+        }
+        .BodyEdit { value, focus } => {
+            s.body = value
+            if reload(mut s) {
+                match s.data.notes.find_index({ n => n.id == s.selected }) {
+                    .Some(i) => {
+                        s.data.notes[i].body = s.body.clone()
+                        let _ = persist(mut s)
+                    }
+                    .None => reconcile_selection(mut s),
+                }
+            }
+            if focus < BODY_ROWS { cmds.focus(body_row_id(focus)) }
+        }
+        .FocusBody { index } => {
+            if index < BODY_ROWS { cmds.focus(body_row_id(index)) }
         }
         .Save => {
             if reload(mut s) {
@@ -628,85 +775,116 @@ priv fn accent_fg(c: ui.Color) -> ui.Color {
     if lum > 0.18 { ui.Color.from_rgb(0x1c1917u32, 1.0) } else { ui.Color.from_rgb(0xffffffffu32, 1.0) }
 }
 
+/// Hover feedback (fills, underlines, ink swaps, the preview card) settles in about a tenth of a
+/// second, so the UI tracks the pointer instead of trailing behind it.
+const HOVER_CURVE: ui.Transition = .Curve(ui.motion.INSTANT.enter)
+
+/// Translucent orange washes shared by sidebar rows and to-do titles: a soft accent tint appears
+/// under the pointer (lighter than the selected row), and the selected row deepens on hover.
+const ROW_HOVER_ALPHA: f32 = 0.14
+const ROW_HOVER_PRESSED_ALPHA: f32 = 0.24
+const ROW_SELECTED_ALPHA: f32 = 0.22
+const ROW_SELECTED_HOVER_ALPHA: f32 = 0.28
+const ROW_SELECTED_PRESSED_ALPHA: f32 = 0.36
+
+/// Leaf-like corner radii for an accent pill `h` points tall: the top-left and bottom-right
+/// corners are full half-circles while the other two stay much softer, so the button reads as a
+/// hand-cut pebble instead of a plain rectangle.
+priv fn organic_radii(h: f32) -> ui.CornerRadii {
+    let half: f32 = ui.nonneg_f32(h) * 0.5
+    let soft: f32 = ui.nonneg_f32(h) * 0.26
+    ui.CornerRadii.new(half, soft, half, soft)
+}
+
+/// Text action button shared by the sidebar action, primary buttons, ghost buttons and delete
+/// buttons: the whole box is the click target, the label sits in the middle of the pill, and while
+/// hovered the background washes over, the ink switches to `hover_ink` and a thin line exactly as
+/// wide as the label underlines it. `text_trim: .Cap` optically centres the label vertically (the
+/// toolkit otherwise treats a padded, fixed-height button as a top-aligned paragraph).
+priv fn draw_underline_action(
+    mut v: ui.View<DesktopMsg>,
+    key: str,
+    label: str,
+    w: ui.Sizing,
+    h: ui.Sizing,
+    font: ui.Font,
+    ink: ui.Color,
+    hover_ink: ui.Color,
+    bg: ui.Color,
+    hover_bg: ui.Color,
+    pressed_bg: ui.Color,
+    radius: f32,
+    radii: Option<ui.CornerRadii>,
+    pad: ui.Insets,
+    enabled: bool,
+    move msg: DesktopMsg,
+) {
+    let id: ui.Id = v.scope_id().child(key)
+    let hot: bool = enabled && v.is_hovered(id)
+    let box_st = v.style(ui.Style {
+        bg: .Some(bg),
+        hover_bg: .Some(hover_bg),
+        pressed_bg: .Some(pressed_bg),
+        radius,
+        radii,
+        squircle: radii is .Some(_),
+        pad,
+        fade_enter: true,
+        enter_dy: 5.0,
+        animate: true,
+        transition: HOVER_CURVE,
+    })
+    let label_st = v.style(ui.Style {
+        font,
+        color: .Some(if hot { hover_ink } else { ink }),
+        text_trim: ui.TextTrim.Cap,
+        transition: HOVER_CURVE,
+    })
+    let line_st = v.style(ui.Style {
+        bg: .Some(if hot { hover_ink } else { ui.Color.clear() }),
+        transition: HOVER_CURVE,
+    })
+    v.col(key, ui.Box { w, h, align: .Center, justify: .Center, style: box_st }, |mut v| {
+        v.on_click(move msg)
+        v.describe(0u8, label)
+        v.col("ink", ui.Box { w: .Hug, h: .Hug, gap: 1.0, align: .Center }, |mut v| {
+            v.text("label", label, label_st)
+            v.rect("line", ui.Box { w: .Fill, h: .Fixed { pt: 1.5 }, style: line_st })
+        })
+    })
+}
+
 priv fn draw_primary(mut v: ui.View<DesktopMsg>, key: str, label: str, w: ui.Sizing, h: f32, t: ui.Theme, move msg: DesktopMsg, enabled: bool) {
     let fg: ui.Color = accent_fg(t.accent)
     let bg: ui.Color = if enabled { t.accent } else { t.border }
     let ink: ui.Color = if enabled { fg } else { t.muted }
     let hover: ui.Color = if enabled { ui.Color.mix_srgb(t.accent, fg, 0.14) } else { bg }
     let down: ui.Color = if enabled { ui.Color.mix_srgb(t.accent, ui.Color.from_rgb(0u32, 1.0), 0.16) } else { bg }
-    let st = v.style(ui.Style {
-        font: ui.Font.aligned(14.0, FACE_LIBRON_BOLD, .Center),
-        bg: .Some(bg),
-        hover_bg: .Some(hover),
-        pressed_bg: .Some(down),
-        color: .Some(ink),
-        radius: 8.0,
-        fade_enter: true,
-        enter_dy: 6.0,
-        animate: true,
-        transition: .Curve(ui.motion.SWIFT.enter),
-    })
-    v.button_box(key, label, w, .Fixed { pt: h }, st, move msg)
+    draw_underline_action(mut v, key, label, w, .Fixed { pt: h }, ui.Font.aligned(14.0, FACE_LIBRON_BOLD, .Center), ink, fg, bg, hover, down, 0.0, .Some(organic_radii(h)), ui.Insets.xy(14.0, 0.0), enabled, move msg)
 }
 
 priv fn draw_ghost(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Theme, move msg: DesktopMsg, enabled: bool) {
     let ink: ui.Color = if enabled { t.muted } else { t.border }
-    let st = v.style(ui.Style {
-        font: ui.Font.aligned(13.0, FACE_LIBRON, .Center),
-        color: .Some(ink),
-        hover_color: .Some(if enabled { t.text } else { t.border }),
-        pressed_color: .Some(if enabled { t.text } else { t.border }),
-        bg: .Some(ui.Color.clear()),
-        hover_bg: .Some(if enabled { t.border.with_alpha(0.6) } else { ui.Color.clear() }),
-        pressed_bg: .Some(if enabled { t.border.with_alpha(0.92) } else { ui.Color.clear() }),
-        radius: 6.0,
-        pad: ui.Insets.xy(10.0, 5.0),
-        animate: true,
-        transition: .Curve(ui.motion.SWIFT.enter),
-    })
-    v.button_box(key, label, .Hug, .Hug, st, move msg)
+    let hover_ink: ui.Color = if enabled { t.text } else { ink }
+    let hover_bg: ui.Color = if enabled { t.border.with_alpha(0.6) } else { ui.Color.clear() }
+    let down: ui.Color = if enabled { t.border.with_alpha(0.92) } else { ui.Color.clear() }
+    draw_underline_action(mut v, key, label, .Hug, .Hug, ui.Font.aligned(13.0, FACE_LIBRON, .Center), ink, hover_ink, ui.Color.clear(), hover_bg, down, 7.0, .None, ui.Insets.xy(10.0, 5.0), enabled, move msg)
 }
 
-/// Primary action at the top of the sidebar (New note / Add to-do). Left-aligned with the same
-/// horizontal padding as the list rows below it, so every label in the sidebar shares one left edge
-/// (this matches the web sidebar, where the New note button is left-aligned too).
+/// Primary action at the top of the sidebar (New note / Add to-do): an organic accent pebble with
+/// its label centred in the middle and underlined on hover.
 priv fn draw_sidebar_action(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Theme, move msg: DesktopMsg) {
     let fg: ui.Color = accent_fg(t.accent)
     let hover: ui.Color = ui.Color.mix_srgb(t.accent, fg, 0.14)
     let down: ui.Color = ui.Color.mix_srgb(t.accent, ui.Color.from_rgb(0u32, 1.0), 0.16)
-    let st = v.style(ui.Style {
-        font: ui.Font.aligned(14.0, FACE_LIBRON_BOLD, .Left),
-        bg: .Some(t.accent),
-        hover_bg: .Some(hover),
-        pressed_bg: .Some(down),
-        color: .Some(fg),
-        radius: 8.0,
-        pad: ui.Insets.xy(10.0, 0.0),
-        animate: true,
-        transition: .Curve(ui.motion.SWIFT.enter),
-    })
-    v.button_box(key, label, .Fill, .Fixed { pt: 36.0 }, st, move msg)
+    draw_underline_action(mut v, key, label, .Fill, .Fixed { pt: 36.0 }, ui.Font.aligned(14.0, FACE_LIBRON_BOLD, .Center), fg, fg, t.accent, hover, down, 0.0, .Some(organic_radii(36.0)), ui.Insets.xy(12.0, 0.0), true, move msg)
 }
 
-/// A quiet button that turns red on hover (used for deleting notes and to-dos).
+/// A quiet button that turns red on hover (used for deleting notes and to-dos). The red pill hugs
+/// the label and the label sits in the middle of it.
 priv fn draw_remove(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Theme, move msg: DesktopMsg) {
     let red: ui.Color = ui.Color.srgb(0xe5u8, 0x48u8, 0x4du8, 1.0)
-    let st = v.style(ui.Style {
-        font: ui.Font.aligned(13.0, FACE_LIBRON, .Center),
-        color: .Some(t.muted),
-        hover_color: .Some(red),
-        pressed_color: .Some(red),
-        bg: .Some(ui.Color.clear()),
-        hover_bg: .Some(red.with_alpha(0.14)),
-        pressed_bg: .Some(red.with_alpha(0.28)),
-        radius: 6.0,
-        pad: ui.Insets.xy(10.0, 0.0),
-        fade_enter: true,
-        enter_dy: 5.0,
-        animate: true,
-        transition: .Curve(ui.motion.SWIFT.enter),
-    })
-    v.button_box(key, label, .Hug, .Fixed { pt: 30.0 }, st, move msg)
+    draw_underline_action(mut v, key, label, .Hug, .Fixed { pt: 30.0 }, ui.Font.aligned(13.0, FACE_LIBRON, .Center), t.muted, red, ui.Color.clear(), red.with_alpha(0.14), red.with_alpha(0.28), 8.0, .None, ui.Insets.xy(10.0, 0.0), true, move msg)
 }
 
 priv fn draw_check(mut v: ui.View<DesktopMsg>, key: str, checked: bool, t: ui.Theme, move msg: DesktopMsg) {
@@ -774,29 +952,33 @@ priv fn draw_notes_list(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
                 pad: ui.Insets.xy(10.0, 0.0),
                 font: ui.Font.aligned(14.0, bold_face, .Left),
                 color: .Some(t.text),
-                bg: .Some(t.accent.with_alpha(0.20)),
-                hover_bg: .Some(t.accent.with_alpha(0.26)),
-                pressed_bg: .Some(t.accent.with_alpha(0.34)),
+                bg: .Some(t.accent.with_alpha(ROW_SELECTED_ALPHA)),
+                hover_bg: .Some(t.accent.with_alpha(ROW_SELECTED_HOVER_ALPHA)),
+                pressed_bg: .Some(t.accent.with_alpha(ROW_SELECTED_PRESSED_ALPHA)),
+                text_trim: ui.TextTrim.Cap,
                 fade_enter: true,
                 enter_dy: 5.0,
                 animate: true,
-                transition: .Curve(ui.motion.GLIDE.enter),
+                transition: HOVER_CURVE,
             })
         } else {
+            // Hovering paints the same translucent orange wash the selected row wears (just
+            // lighter), so the title answers the pointer at once without having to be clicked.
             v.style(ui.Style {
                 radius: 8.0,
                 pad: ui.Insets.xy(10.0, 0.0),
                 font: ui.Font.aligned(14.0, regular_face, .Left),
                 color: .Some(t.muted),
                 bg: .Some(ui.Color.clear()),
-                hover_bg: .Some(t.border.with_alpha(0.55)),
-                pressed_bg: .Some(t.border.with_alpha(0.9)),
+                hover_bg: .Some(t.accent.with_alpha(ROW_HOVER_ALPHA)),
+                pressed_bg: .Some(t.accent.with_alpha(ROW_HOVER_PRESSED_ALPHA)),
                 hover_color: .Some(t.text),
                 pressed_color: .Some(t.text),
+                text_trim: ui.TextTrim.Cap,
                 fade_enter: true,
                 enter_dy: 5.0,
                 animate: true,
-                transition: .Curve(ui.motion.GLIDE.enter),
+                transition: HOVER_CURVE,
             })
         }
         v.button_box("note-${note.id}", label, .Fill, .Fixed { pt: 36.0 }, row_st, move DesktopMsg.SelectNote { id: note.id })
@@ -812,31 +994,36 @@ priv fn draw_todos_sidebar(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) 
             v.text("l2", "Add one to get started.", hint_st)
         })
     }
+    // To-do titles answer the pointer with the same translucent orange wash as note titles.
     let text_st = v.style(ui.Style {
         font: ui.Font.aligned(14.0, regular_face, .Left),
         color: .Some(t.text),
         bg: .Some(ui.Color.clear()),
-        hover_bg: .Some(t.border.with_alpha(0.45)),
-        pressed_bg: .Some(t.border.with_alpha(0.8)),
+        hover_bg: .Some(t.accent.with_alpha(ROW_HOVER_ALPHA)),
+        pressed_bg: .Some(t.accent.with_alpha(ROW_HOVER_PRESSED_ALPHA)),
         radius: 6.0,
         pad: ui.Insets.xy(8.0, 0.0),
+        text_trim: ui.TextTrim.Cap,
         fade_enter: true,
         enter_dy: 5.0,
         animate: true,
-        transition: .Curve(ui.motion.GLIDE.enter),
+        transition: HOVER_CURVE,
     })
     let done_st = v.style(ui.Style {
         font: ui.Font.aligned(14.0, regular_face, .Left),
         color: .Some(t.muted),
         bg: .Some(ui.Color.clear()),
-        hover_bg: .Some(t.border.with_alpha(0.45)),
-        pressed_bg: .Some(t.border.with_alpha(0.8)),
+        hover_bg: .Some(t.accent.with_alpha(ROW_HOVER_ALPHA)),
+        pressed_bg: .Some(t.accent.with_alpha(ROW_HOVER_PRESSED_ALPHA)),
+        hover_color: .Some(t.text),
+        pressed_color: .Some(t.text),
         radius: 6.0,
         pad: ui.Insets.xy(8.0, 0.0),
+        text_trim: ui.TextTrim.Cap,
         fade_enter: true,
         enter_dy: 5.0,
         animate: true,
-        transition: .Curve(ui.motion.GLIDE.enter),
+        transition: HOVER_CURVE,
     })
     for todo in s.data.todos {
         v.row("side-todo-${todo.id}", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, gap: 8.0 }, |mut v| {
@@ -866,10 +1053,12 @@ priv fn draw_todo_row(todo: buarlski.Todo, mut v: ui.View<DesktopMsg>, t: ui.The
         font: ui.Font.aligned(15.5, regular_face, .Left),
         color: .Some(if todo.done { t.muted } else { t.text }),
         bg: .Some(ui.Color.clear()),
-        hover_bg: .Some(ui.Color.clear()),
-        pressed_bg: .Some(ui.Color.clear()),
+        hover_bg: .Some(t.accent.with_alpha(0.10)),
+        pressed_bg: .Some(t.accent.with_alpha(0.18)),
         radius: 6.0,
-        pad: ui.Insets.xy(4.0, 0.0),
+        pad: ui.Insets.xy(6.0, 0.0),
+        text_trim: ui.TextTrim.Cap,
+        transition: HOVER_CURVE,
     })
     v.row("row-${todo.id}", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center, gap: 6.0, style: card_st }, |mut v| {
         draw_check(mut v, "check", todo.done, t, move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
@@ -943,6 +1132,32 @@ priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     })
 }
 
+/// One body row: a single-line field bound to line `index` of the note body. Edits go through
+/// `body_line_msg`, which turns a leading ":" into a bullet and reflows text that no longer fits
+/// onto the rows below; Enter moves the caret to the next row. `widths` holds the measured
+/// per-character advances for the body font (see `char_widths`) and `avail` the usable row width.
+priv fn draw_body_row(
+    mut v: ui.View<DesktopMsg>,
+    index: u64,
+    placeholder: str,
+    body: str,
+    widths: Vec<f32>,
+    avail: f32,
+    spec_ph: ui.FieldSpec,
+    spec: ui.FieldSpec,
+) {
+    let line: str = body_line(body, index)
+    let row_spec: ui.FieldSpec = if line.is_empty() { spec_ph } else { spec }
+    let snapshot: str = body.clone()
+    let table: Vec<f32> = widths.clone()
+    v.field(body_row_key(index), placeholder, line, row_spec, |move value| body_line_msg(index, value, snapshot.clone(), table.clone(), avail))
+    // Enter moves to the row below; on the last visible row there is nowhere to move to, so the
+    // key keeps the field's default no-op.
+    if index + 1u64 < BODY_ROWS {
+        v.on_key(ui.KeyIn.Enter, ui.Mods {}, DesktopMsg.FocusBody { index: index + 1u64 })
+    }
+}
+
 priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     let (regular_face, bold_face) = font_faces(s.data.config.font)
     let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, FACE_LIBRON_BOLD), color: .Some(t.text) })
@@ -975,7 +1190,7 @@ priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
             v.row("head", ui.Box { h: .Hug, gap: 12.0, align: .Center }, |mut v| {
                 v.text("title", "Edit note", heading_st)
                 v.space()
-                draw_remove(mut v, "delete-note", "Delete note", t, move DesktopMsg.DeleteNote)
+                draw_remove(mut v, "delete-note", "-1  Delete note", t, move DesktopMsg.DeleteNote)
             })
             v.text("title-label", "Title", label_st)
             v.field("note-title", " Untitled", s.title, ui.FieldSpec {
@@ -983,36 +1198,35 @@ priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
                 font: .Some(ui.Font.aligned(21.0, bold_face, .Left)),
                 style: title_st,
             }, on_title)
+            // Enter in the title drops the caret onto the first body row (the web editor does the same).
+            v.on_key(ui.KeyIn.Enter, ui.Mods {}, DesktopMsg.FocusBody { index: 0u64 })
             v.text("body-label", "Body", label_st)
-            // The toolkit's simple field is single-line, so the body is a stack of line fields under
-            // the Body label: eight visible lines that write through to the same multi-line body.
+            // The toolkit's simple field is single-line, so the body is a stack of eight line fields
+            // under the Body label that write through to the same multi-line body. Each row knows
+            // the real text width and the body font's per-character advances, so typing past the
+            // right edge reflows the overflow onto the row below instead of scrolling sideways;
+            // Enter moves to the next row as well.
             let body_font: ui.Font = ui.Font.aligned(15.5, regular_face, .Left)
             let body_spec_ph: ui.FieldSpec = ui.FieldSpec { h: .Fixed { pt: 34.0 }, font: .Some(body_font), style: input_ph_st }
             let body_spec: ui.FieldSpec = ui.FieldSpec { h: .Fixed { pt: 34.0 }, font: .Some(body_font), style: input_st }
+            let body_w: f32 = body_text_width(v.width())
+            let body_widths: Vec<f32> = char_widths(mut v, body_font)
             v.col("note-body-fields", ui.Box { gap: 5.0, h: .Hug }, |mut v| {
-                let l0: str = body_line(s.body, 0u64)
-                v.field("note-body", " Start writing…", l0, if l0.is_empty() { body_spec_ph } else { body_spec }, on_body_0)
-                let l1: str = body_line(s.body, 1u64)
-                v.field("note-body-1", " ", l1, if l1.is_empty() { body_spec_ph } else { body_spec }, on_body_1)
-                let l2: str = body_line(s.body, 2u64)
-                v.field("note-body-2", " ", l2, if l2.is_empty() { body_spec_ph } else { body_spec }, on_body_2)
-                let l3: str = body_line(s.body, 3u64)
-                v.field("note-body-3", " ", l3, if l3.is_empty() { body_spec_ph } else { body_spec }, on_body_3)
-                let l4: str = body_line(s.body, 4u64)
-                v.field("note-body-4", " ", l4, if l4.is_empty() { body_spec_ph } else { body_spec }, on_body_4)
-                let l5: str = body_line(s.body, 5u64)
-                v.field("note-body-5", " ", l5, if l5.is_empty() { body_spec_ph } else { body_spec }, on_body_5)
-                let l6: str = body_line(s.body, 6u64)
-                v.field("note-body-6", " ", l6, if l6.is_empty() { body_spec_ph } else { body_spec }, on_body_6)
-                let l7: str = body_line(s.body, 7u64)
-                v.field("note-body-7", " ", l7, if l7.is_empty() { body_spec_ph } else { body_spec }, on_body_7)
+                draw_body_row(mut v, 0u64, " Start writing…", s.body, body_widths.clone(), body_w, body_spec_ph, body_spec)
+                draw_body_row(mut v, 1u64, " ", s.body, body_widths.clone(), body_w, body_spec_ph, body_spec)
+                draw_body_row(mut v, 2u64, " ", s.body, body_widths.clone(), body_w, body_spec_ph, body_spec)
+                draw_body_row(mut v, 3u64, " ", s.body, body_widths.clone(), body_w, body_spec_ph, body_spec)
+                draw_body_row(mut v, 4u64, " ", s.body, body_widths.clone(), body_w, body_spec_ph, body_spec)
+                draw_body_row(mut v, 5u64, " ", s.body, body_widths.clone(), body_w, body_spec_ph, body_spec)
+                draw_body_row(mut v, 6u64, " ", s.body, body_widths.clone(), body_w, body_spec_ph, body_spec)
+                draw_body_row(mut v, 7u64, " ", s.body, body_widths.clone(), body_w, body_spec_ph, body_spec)
             })
             // Kept as short explicit lines: the toolkit measures user-face (Libron) paragraphs with
             // the fallback face, so auto-wrapped paragraphs would ellipsize instead of wrapping.
             v.col("hint", ui.Box { gap: 2.0 }, |mut v| {
                 v.text("l1", "Changes save automatically to the same notes.json as the web app.", sub_st)
-                v.text("l2", "Body shows eight lines here; use the web app for very long notes.", sub_st)
-                v.text("l3", "To-dos live under “To-dos” in the sidebar.", sub_st)
+                v.text("l2", "Full body lines wrap onto the next line; Enter also moves down one line.", sub_st)
+                v.text("l3", "Use the web app for very long notes. To-dos live under “To-dos”.", sub_st)
             })
         }
         .None => {
@@ -1049,10 +1263,11 @@ priv fn draw_theme_card(id: str, name: str, selected: bool, mut v: ui.View<Deskt
         border: .Some(card_border),
         radius: 9.0,
         pad: ui.Insets.xy(10.0, 0.0),
+        text_trim: ui.TextTrim.Cap,
         fade_enter: true,
         enter_dy: 10.0,
         animate: true,
-        transition: .Curve(ui.motion.GLIDE.enter),
+        transition: HOVER_CURVE,
     })
     let label: str = if selected { "•  ${name}" } else { name.clone() }
     v.button_box("theme-${id}", label, .Fill, .Fill, st, move DesktopMsg.SetTheme { id: id.clone() })
@@ -1110,10 +1325,11 @@ priv fn draw_theme_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
                         hover_bg: .Some(ui.Color.mix_srgb(t.accent, accent_fg(t.accent), 0.14)),
                         pressed_bg: .Some(ui.Color.mix_srgb(t.accent, accent_fg(t.accent), 0.28)),
                         radius: 8.0,
+                        text_trim: ui.TextTrim.Cap,
                         fade_enter: true,
                         enter_dy: 8.0,
                         animate: true,
-                        transition: .Curve(ui.motion.SWIFT.enter),
+                        transition: HOVER_CURVE,
                     })
                 } else {
                     v.style(ui.Style {
@@ -1125,10 +1341,11 @@ priv fn draw_theme_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
                         border_w: 1.0,
                         border: .Some(t.border),
                         radius: 8.0,
+                        text_trim: ui.TextTrim.Cap,
                         fade_enter: true,
                         enter_dy: 8.0,
                         animate: true,
-                        transition: .Curve(ui.motion.SWIFT.enter),
+                        transition: HOVER_CURVE,
                     })
                 }
                 v.button_box("font-${i}", DESKTOP_FONT_NAMES[i], .Fill, .Fill, chip_st, move DesktopMsg.SetFont { id: DESKTOP_FONTS[i].clone() })
@@ -1183,8 +1400,9 @@ priv fn draw_wallpaper_row(key: str, title: str, current: str, mut v: ui.View<De
                     pressed_bg: .Some(ui.Color.mix_srgb(t.accent, accent_fg(t.accent), 0.28)),
                     radius: 7.0,
                     pad: ui.Insets.xy(10.0, 0.0),
+                    text_trim: ui.TextTrim.Cap,
                     animate: true,
-                    transition: .Curve(ui.motion.SWIFT.enter),
+                    transition: HOVER_CURVE,
                 })
             } else {
                 v.style(ui.Style {
@@ -1197,8 +1415,9 @@ priv fn draw_wallpaper_row(key: str, title: str, current: str, mut v: ui.View<De
                     border: .Some(t.border),
                     radius: 7.0,
                     pad: ui.Insets.xy(10.0, 0.0),
+                    text_trim: ui.TextTrim.Cap,
                     animate: true,
-                    transition: .Curve(ui.motion.SWIFT.enter),
+                    transition: HOVER_CURVE,
                 })
             }
             let msg: DesktopMsg = if notes_target { DesktopMsg.SetNotesWallpaper { id: id.clone() } } else { DesktopMsg.SetTodosWallpaper { id: id.clone() } }
@@ -1360,10 +1579,10 @@ priv fn draw_hover_card(card: HoverCard, mut v: ui.View<DesktopMsg>, t: ui.Theme
         shadow_alpha: 0.34,
         clip_children: true,
         fade_enter: true,
-        enter_dy: 12.0,
-        transition: .Curve(ui.motion.GLIDE.enter),
+        enter_dy: 6.0,
+        transition: HOVER_CURVE,
     })
-    v.row("hover-layer", ui.Box { w: .Fill, h: .Fill, align: .Start, style: v.style(ui.Style { fade_enter: true }) }, |mut v| {
+    v.row("hover-layer", ui.Box { w: .Fill, h: .Fill, align: .Start, style: v.style(ui.Style { fade_enter: true, transition: HOVER_CURVE }) }, |mut v| {
         v.decorative()
         v.spacer("side", .Fixed { pt: 264.0 }, .Fill)
         v.spacer("gap", .Fixed { pt: 28.0 }, .Fill)
@@ -1431,8 +1650,9 @@ priv fn draw_mode_tabs(mut v: ui.View<DesktopMsg>, list_mode: u64, t: ui.Theme) 
                 bg: .Some(ui.Color.clear()),
                 hover_bg: .Some(t.border.with_alpha(0.35)),
                 radius: 7.0,
+                text_trim: ui.TextTrim.Cap,
                 animate: true,
-                transition: .Curve(ui.motion.SWIFT.enter),
+                transition: HOVER_CURVE,
             })
             v.button_box("Notes", "Notes", .Fixed { pt: item_w }, .Fill, notes_st, move DesktopMsg.SetMode { mode: 0u64 })
             v.describe(if list_mode == 0u64 { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
@@ -1443,8 +1663,9 @@ priv fn draw_mode_tabs(mut v: ui.View<DesktopMsg>, list_mode: u64, t: ui.Theme) 
                 bg: .Some(ui.Color.clear()),
                 hover_bg: .Some(t.border.with_alpha(0.35)),
                 radius: 7.0,
+                text_trim: ui.TextTrim.Cap,
                 animate: true,
-                transition: .Curve(ui.motion.SWIFT.enter),
+                transition: HOVER_CURVE,
             })
             v.button_box("To-dos", "To-dos", .Fixed { pt: item_w }, .Fill, todos_st, move DesktopMsg.SetMode { mode: 1u64 })
             v.describe(if list_mode == 1u64 { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
