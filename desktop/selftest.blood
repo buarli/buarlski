@@ -162,6 +162,10 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     fails += check(app.data.notes.len() == 2u64 && app.selected == 5u64 && app.title == "" && app.body == "", "New note creates and selects id 5")
     fails += check(ui.Scene.focused(w) == title_id, "New note focuses the title field")
     fails += check((buarlski.load_data(path) ?? buarlski.Data {}).notes.len() == 2u64, "new note persisted")
+    // Title rows are compact and touch each other, so hover glides from one title to the next.
+    let .Some(n5r) = w.rect_of(sidebar.child("list").child("note-5")) else { assert false; return 1u8 }
+    let .Some(n4r) = w.rect_of(sidebar.child("list").child("note-4")) else { assert false; return 1u8 }
+    fails += check(n5r.h == TITLE_ROW_H && n5r.y + n5r.h == n4r.y, "sidebar note rows are compact and touch each other")
 
     // --- Typing title and body updates memory and disk.
     fails += check(w.edit_field_with(mut app, title_id, ui.FieldChange { operation: .Type, text: "Fresh note", selection: ui.FieldSelection { anchor: 0u64, caret: 0u64 } }, desktop_draw, desktop_on), "title field accepts typing")
@@ -193,6 +197,9 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(w.rect_of(ui.key("root").child("hover-layer").child("hover-col").child("hover-card")) is .Some(_), "hovering a note shows its preview card")
+    let .Some(note_line_r) = w.rect_of(sidebar.child("list").child("note-4").child("pill").child("ink").child("line")) else { assert false; return 1u8 }
+    let .Some(note_label_r) = w.rect_of(sidebar.child("list").child("note-4").child("pill").child("ink").child("label")) else { assert false; return 1u8 }
+    fails += check(note_line_r.w == note_label_r.w && note_line_r.h > 0.0, "hovering a note title draws an underline as wide as the title")
 
     // --- Selecting the old note loads its text; deleting removes it and falls back to the remaining note.
     w.input_with(mut app, .Activate { id: sidebar.child("list").child("note-4") }, desktop_draw, desktop_on)
@@ -278,21 +285,25 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let done_btn = main.child("theme-head").child("theme-done")
     fails += check(w.a11y.node(done_btn) is .Some(_) && w.a11y.node(main.child("theme-head").child("title")) is .Some(_), "theme page draws its heading and Done button")
     fails += check(w.rect_of(done_btn) is .Some(_) && w.rect_of(theme_scroll) is .Some(_), "theme page lays out its scroll area")
-    // Themes are sorted: light themes in rows 0-4, dark themes in rows 5-12.
+    // Themes are split into two columns: light themes stack on the left, dark themes on the right.
+    let theme_col_light = theme_scroll.child("theme-columns").child("theme-col-light")
+    let theme_col_dark = theme_scroll.child("theme-columns").child("theme-col-dark")
     let .Some(scroll_r) = w.rect_of(theme_scroll) else { assert false; return 1u8 }
-    w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: 160.0 }, desktop_draw, desktop_on)
-    let _ = w.step_with(app, mut sh, text, desktop_draw)
-    w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-5").child("theme-tokyo-night") }, desktop_draw, desktop_on)
+    let .Some(light_card_r) = w.rect_of(theme_col_light.child("theme-light")) else { assert false; return 1u8 }
+    let .Some(dark_card_r) = w.rect_of(theme_col_dark.child("theme-dark")) else { assert false; return 1u8 }
+    fails += check(light_card_r.x + light_card_r.w <= dark_card_r.x && (light_card_r.y - dark_card_r.y).abs() < 1.0, "light themes sit in the left theme column and dark themes in the right one")
+    // Tokyo Night is the second card of the dark column, visible without scrolling.
+    w.input_with(mut app, .Activate { id: theme_col_dark.child("theme-tokyo-night") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.data.config.theme == "tokyo-night" && app.data.config.accent == "#7aa2f7", "Tokyo Night card sets theme and signature accent")
     let themed: ui.Theme = desktop_theme(app)
     fails += check(themed.bg == accent_color("#1a1b26") && themed.surface == accent_color("#16161e") && themed.text == accent_color("#c0caf5") && themed.accent == accent_color("#7aa2f7"), "desktop palette follows Tokyo Night")
     fails += check((buarlski.load_data(path) ?? buarlski.Data {}).config.theme == "tokyo-night", "theme choice persisted")
 
-    // T3 Code Dark sits in the dark group at row 9: scroll further down to reach it.
+    // T3 Code Dark is the 9th card in the dark column: scroll further down to reach it.
     w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: 220.0 }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
-    w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-9").child("theme-t3-dark") }, desktop_draw, desktop_on)
+    w.input_with(mut app, .Activate { id: theme_col_dark.child("theme-t3-dark") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.data.config.theme == "t3-dark" && app.data.config.accent == "#009fff", "T3 Code Dark card sets near-black theme and electric blue accent")
     let t3_theme: ui.Theme = desktop_theme(app)
@@ -320,30 +331,31 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     fails += check(app.mode == 1u64 && w.a11y.node(todo_id) is .Some(_), "Done returns to To-dos with T3 Code Dark applied")
     fails += check(w.rect_of(ui.key("root").child("wallpaper").child("wp-stage").child("wp-glow")) is .Some(_), "To-dos wallpaper layer is drawn behind the main pane")
 
-    // Reopen: T3 Code Light lives in row 10 (indices 20 and 21).
+    // Reopen: T3 Code Light is the sixth card in the light column; scroll down to bring it into view.
     w.input_with(mut app, .Activate { id: sidebar.child("foot").child("theme") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: -2000.0 }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
-    w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-2").child("theme-t3-light") }, desktop_draw, desktop_on)
+    w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: 120.0 }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    w.input_with(mut app, .Activate { id: theme_col_light.child("theme-t3-light") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.data.config.theme == "t3-light" && app.data.config.accent == "#009fff", "T3 Code Light card sets the bright neutral theme")
     fails += check(theme_is_light(app.data.config.theme) && desktop_theme(app).bg == accent_color("#ffffff") && desktop_theme(app).text == accent_color("#0a0a0a"), "desktop palette follows T3 Code Light")
 
-    // Row 1 holds the light Cappuccino card (index 2).
+    // The light column's third card is Cappuccino.
     w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: -760.0 }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
-    w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-1").child("theme-cappuccino") }, desktop_draw, desktop_on)
+    w.input_with(mut app, .Activate { id: theme_col_light.child("theme-cappuccino") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.data.config.theme == "cappuccino" && app.data.config.accent == "#c08552", "Cappuccino card sets the warm light theme")
     fails += check(theme_is_light(app.data.config.theme) && desktop_theme(app).bg == accent_color("#f6eee3") && desktop_theme(app).text == accent_color("#3d2c21"), "desktop palette follows Cappuccino")
 
     // Back to the original dark palette and default font so later checks start from a known look.
+    // Buarlski Dark tops the dark column, visible again once the list is scrolled back up.
     w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: -2000.0 }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
-    w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: 160.0 }, desktop_draw, desktop_on)
-    let _ = w.step_with(app, mut sh, text, desktop_draw)
-    w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-5").child("theme-dark") }, desktop_draw, desktop_on)
+    w.input_with(mut app, .Activate { id: theme_col_dark.child("theme-dark") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     w.input_with(mut app, .Activate { id: main.child("font-row-0").child("font-0") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)

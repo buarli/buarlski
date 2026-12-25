@@ -782,10 +782,14 @@ const HOVER_CURVE: ui.Transition = .Curve(ui.motion.INSTANT.enter)
 /// Translucent orange washes shared by sidebar rows and to-do titles: a soft accent tint appears
 /// under the pointer (lighter than the selected row), and the selected row deepens on hover.
 const ROW_HOVER_ALPHA: f32 = 0.14
-const ROW_HOVER_PRESSED_ALPHA: f32 = 0.24
 const ROW_SELECTED_ALPHA: f32 = 0.22
 const ROW_SELECTED_HOVER_ALPHA: f32 = 0.28
-const ROW_SELECTED_PRESSED_ALPHA: f32 = 0.36
+
+/// Title rows in the sidebar are compact (`TITLE_ROW_H`) and touch each other, so gliding from
+/// one title to the next never crosses a dead gap that would drop the hover and re-open the
+/// preview card. The visible pill is inset a little (`TITLE_PILL_H`) to keep the washes apart.
+const TITLE_ROW_H: f32 = 32.0
+const TITLE_PILL_H: f32 = 28.0
 
 /// Leaf-like corner radii for an accent pill `h` points tall: the top-left and bottom-right
 /// corners are full half-circles while the other two stay much softer, so the button reads as a
@@ -794,6 +798,59 @@ priv fn organic_radii(h: f32) -> ui.CornerRadii {
     let half: f32 = ui.nonneg_f32(h) * 0.5
     let soft: f32 = ui.nonneg_f32(h) * 0.26
     ui.CornerRadii.new(half, soft, half, soft)
+}
+
+/// Title row shared by the sidebar note list and the sidebar to-do list: the clickable row spans
+/// the full `TITLE_ROW_H` (adjacent titles touch, so hover never falls into a gap between them),
+/// while the visible pill is inset and paints `base_bg` (selected) or `hot_bg` (hovered). While
+/// hovered the title ink switches to `hot_ink` and a line exactly as wide as the title underlines
+/// it, so every title reads like a link under the pointer.
+priv fn draw_title_button(
+    mut v: ui.View<DesktopMsg>,
+    key: str,
+    label: str,
+    font: ui.Font,
+    ink: ui.Color,
+    hot_ink: ui.Color,
+    base_bg: ui.Color,
+    hot_bg: ui.Color,
+    pad: ui.Insets,
+    move msg: DesktopMsg,
+) {
+    let id: ui.Id = v.scope_id().child(key)
+    let hot: bool = v.is_hovered(id)
+    let row_st = v.style(ui.Style {
+        fade_enter: true,
+        enter_dy: 5.0,
+        animate: true,
+        transition: HOVER_CURVE,
+    })
+    let pill_st = v.style(ui.Style {
+        bg: .Some(if hot { hot_bg } else { base_bg }),
+        radius: 8.0,
+        pad,
+        transition: HOVER_CURVE,
+    })
+    let label_st = v.style(ui.Style {
+        font,
+        color: .Some(if hot { hot_ink } else { ink }),
+        text_trim: ui.TextTrim.Cap,
+        transition: HOVER_CURVE,
+    })
+    let line_st = v.style(ui.Style {
+        bg: .Some(if hot { hot_ink } else { ui.Color.clear() }),
+        transition: HOVER_CURVE,
+    })
+    v.col(key, ui.Box { w: .Fill, h: .Fixed { pt: TITLE_ROW_H }, align: .Center, justify: .Center, style: row_st }, |mut v| {
+        v.on_click(move msg)
+        v.describe(0u8, label)
+        v.col("pill", ui.Box { w: .Fill, h: .Fixed { pt: TITLE_PILL_H }, align: .Start, justify: .Center, style: pill_st }, |mut v| {
+            v.col("ink", ui.Box { w: .Hug, h: .Hug, gap: 1.0, align: .Start }, |mut v| {
+                v.text("label", label, label_st)
+                v.rect("line", ui.Box { w: .Fill, h: .Fixed { pt: 1.5 }, style: line_st })
+            })
+        })
+    })
 }
 
 /// Text action button shared by the sidebar action, primary buttons, ghost buttons and delete
@@ -946,42 +1003,13 @@ priv fn draw_notes_list(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     for note in s.data.notes {
         let selected: bool = note.id == s.selected
         let label: str = desktop_title(note)
-        let row_st = if selected {
-            v.style(ui.Style {
-                radius: 8.0,
-                pad: ui.Insets.xy(10.0, 0.0),
-                font: ui.Font.aligned(14.0, bold_face, .Left),
-                color: .Some(t.text),
-                bg: .Some(t.accent.with_alpha(ROW_SELECTED_ALPHA)),
-                hover_bg: .Some(t.accent.with_alpha(ROW_SELECTED_HOVER_ALPHA)),
-                pressed_bg: .Some(t.accent.with_alpha(ROW_SELECTED_PRESSED_ALPHA)),
-                text_trim: ui.TextTrim.Cap,
-                fade_enter: true,
-                enter_dy: 5.0,
-                animate: true,
-                transition: HOVER_CURVE,
-            })
-        } else {
-            // Hovering paints the same translucent orange wash the selected row wears (just
-            // lighter), so the title answers the pointer at once without having to be clicked.
-            v.style(ui.Style {
-                radius: 8.0,
-                pad: ui.Insets.xy(10.0, 0.0),
-                font: ui.Font.aligned(14.0, regular_face, .Left),
-                color: .Some(t.muted),
-                bg: .Some(ui.Color.clear()),
-                hover_bg: .Some(t.accent.with_alpha(ROW_HOVER_ALPHA)),
-                pressed_bg: .Some(t.accent.with_alpha(ROW_HOVER_PRESSED_ALPHA)),
-                hover_color: .Some(t.text),
-                pressed_color: .Some(t.text),
-                text_trim: ui.TextTrim.Cap,
-                fade_enter: true,
-                enter_dy: 5.0,
-                animate: true,
-                transition: HOVER_CURVE,
-            })
-        }
-        v.button_box("note-${note.id}", label, .Fill, .Fixed { pt: 36.0 }, row_st, move DesktopMsg.SelectNote { id: note.id })
+        let face: u8 = if selected { bold_face } else { regular_face }
+        let ink: ui.Color = if selected { t.text } else { t.muted }
+        // The selected row wears the accent wash; hovering paints the same wash (just lighter)
+        // on any other title, so titles answer the pointer without having to be clicked.
+        let base_bg: ui.Color = if selected { t.accent.with_alpha(ROW_SELECTED_ALPHA) } else { ui.Color.clear() }
+        let hot_bg: ui.Color = if selected { t.accent.with_alpha(ROW_SELECTED_HOVER_ALPHA) } else { t.accent.with_alpha(ROW_HOVER_ALPHA) }
+        draw_title_button(mut v, "note-${note.id}", label, ui.Font.aligned(14.0, face, .Left), ink, t.text, base_bg, hot_bg, ui.Insets.xy(10.0, 0.0), move DesktopMsg.SelectNote { id: note.id })
     }
 }
 
@@ -994,45 +1022,13 @@ priv fn draw_todos_sidebar(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) 
             v.text("l2", "Add one to get started.", hint_st)
         })
     }
-    // To-do titles answer the pointer with the same translucent orange wash as note titles.
-    let text_st = v.style(ui.Style {
-        font: ui.Font.aligned(14.0, regular_face, .Left),
-        color: .Some(t.text),
-        bg: .Some(ui.Color.clear()),
-        hover_bg: .Some(t.accent.with_alpha(ROW_HOVER_ALPHA)),
-        pressed_bg: .Some(t.accent.with_alpha(ROW_HOVER_PRESSED_ALPHA)),
-        radius: 6.0,
-        pad: ui.Insets.xy(8.0, 0.0),
-        text_trim: ui.TextTrim.Cap,
-        fade_enter: true,
-        enter_dy: 5.0,
-        animate: true,
-        transition: HOVER_CURVE,
-    })
-    let done_st = v.style(ui.Style {
-        font: ui.Font.aligned(14.0, regular_face, .Left),
-        color: .Some(t.muted),
-        bg: .Some(ui.Color.clear()),
-        hover_bg: .Some(t.accent.with_alpha(ROW_HOVER_ALPHA)),
-        pressed_bg: .Some(t.accent.with_alpha(ROW_HOVER_PRESSED_ALPHA)),
-        hover_color: .Some(t.text),
-        pressed_color: .Some(t.text),
-        radius: 6.0,
-        pad: ui.Insets.xy(8.0, 0.0),
-        text_trim: ui.TextTrim.Cap,
-        fade_enter: true,
-        enter_dy: 5.0,
-        animate: true,
-        transition: HOVER_CURVE,
-    })
+    // To-do titles answer the pointer with the same translucent orange wash and underline as note
+    // titles; the rows use the compact title height (and touch) so hover never falls into a gap.
     for todo in s.data.todos {
-        v.row("side-todo-${todo.id}", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, gap: 8.0 }, |mut v| {
+        v.row("side-todo-${todo.id}", ui.Box { h: .Fixed { pt: TITLE_ROW_H }, align: .Center, gap: 8.0 }, |mut v| {
             draw_check(mut v, "check", todo.done, t, move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
-            if todo.done {
-                v.button_box("text", todo.text, .Fill, .Fixed { pt: 30.0 }, done_st, move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
-            } else {
-                v.button_box("text", todo.text, .Fill, .Fixed { pt: 30.0 }, text_st, move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
-            }
+            let ink: ui.Color = if todo.done { t.muted } else { t.text }
+            draw_title_button(mut v, "text", todo.text, ui.Font.aligned(14.0, regular_face, .Left), ink, t.text, ui.Color.clear(), t.accent.with_alpha(ROW_HOVER_ALPHA), ui.Insets.xy(8.0, 0.0), move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
         })
     }
 }
@@ -1049,21 +1045,37 @@ priv fn draw_todo_row(todo: buarlski.Todo, mut v: ui.View<DesktopMsg>, t: ui.The
         animate: true,
         transition: .Curve(ui.motion.GLIDE.enter),
     })
-    let text_st = v.style(ui.Style {
-        font: ui.Font.aligned(15.5, regular_face, .Left),
-        color: .Some(if todo.done { t.muted } else { t.text }),
-        bg: .Some(ui.Color.clear()),
-        hover_bg: .Some(t.accent.with_alpha(0.10)),
-        pressed_bg: .Some(t.accent.with_alpha(0.18)),
-        radius: 6.0,
-        pad: ui.Insets.xy(6.0, 0.0),
-        text_trim: ui.TextTrim.Cap,
-        transition: HOVER_CURVE,
-    })
+    let text_id: ui.Id = v.scope_id().child("row-${todo.id}").child("text")
     v.row("row-${todo.id}", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center, gap: 6.0, style: card_st }, |mut v| {
         draw_check(mut v, "check", todo.done, t, move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
-        // Clicking the text toggles the to-do (like the web label) and gives the row a hover target.
-        v.button_box("text", todo.text, .Fill, .Fixed { pt: 38.0 }, text_st, move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
+        // Clicking the title toggles the to-do (like the web label); hovering washes it in the
+        // translucent accent tint and underlines it.
+        let hot: bool = v.is_hovered(text_id)
+        let ink: ui.Color = if todo.done { t.muted } else { t.text }
+        let title_st = v.style(ui.Style {
+            bg: .Some(if hot { t.accent.with_alpha(0.10) } else { ui.Color.clear() }),
+            radius: 6.0,
+            pad: ui.Insets.xy(6.0, 0.0),
+            transition: HOVER_CURVE,
+        })
+        let label_st = v.style(ui.Style {
+            font: ui.Font.aligned(15.5, regular_face, .Left),
+            color: .Some(if hot { t.text } else { ink }),
+            text_trim: ui.TextTrim.Cap,
+            transition: HOVER_CURVE,
+        })
+        let line_st = v.style(ui.Style {
+            bg: .Some(if hot { t.text } else { ui.Color.clear() }),
+            transition: HOVER_CURVE,
+        })
+        v.col("text", ui.Box { w: .Fill, h: .Fixed { pt: 38.0 }, align: .Start, justify: .Center, style: title_st }, |mut v| {
+            v.on_click(move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
+            v.describe(0u8, todo.text)
+            v.col("ink", ui.Box { w: .Hug, h: .Hug, gap: 1.0, align: .Start }, |mut v| {
+                v.text("label", todo.text, label_st)
+                v.rect("line", ui.Box { w: .Fill, h: .Fixed { pt: 1.5 }, style: line_st })
+            })
+        })
         draw_remove(mut v, "delete", "Delete", t, move DesktopMsg.DeleteTodo { id: todo.id })
     })
 }
@@ -1270,7 +1282,7 @@ priv fn draw_theme_card(id: str, name: str, selected: bool, mut v: ui.View<Deskt
         transition: HOVER_CURVE,
     })
     let label: str = if selected { "•  ${name}" } else { name.clone() }
-    v.button_box("theme-${id}", label, .Fill, .Fill, st, move DesktopMsg.SetTheme { id: id.clone() })
+    v.button_box("theme-${id}", label, .Fill, .Fixed { pt: 38.0 }, st, move DesktopMsg.SetTheme { id: id.clone() })
 }
 
 priv fn draw_theme_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
@@ -1355,30 +1367,25 @@ priv fn draw_theme_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     // Wallpaper pickers: one row for Notes and one for To-dos, shared options in both apps.
     draw_wallpaper_row("wp-notes", "Notes wallpaper", current_notes_wp, mut v, t, label_st, true)
     draw_wallpaper_row("wp-todos", "To-dos wallpaper", current_todos_wp, mut v, t, label_st, false)
-    v.text("theme-label", "Theme · sorted by Light and Dark, scroll for all ${DESKTOP_THEMES.len}", label_st)
+    v.text("theme-label", "Theme · light themes on the left, dark themes on the right — scroll for all ${DESKTOP_THEMES.len}", label_st)
     let group_st = v.style(ui.Style { font: ui.Font.sized(12.0, FACE_LIBRON_BOLD), color: .Some(t.muted) })
+    // Two side-by-side columns so light and dark themes never share a row: light themes stack in
+    // the left column, dark themes in the right column, and both columns scroll together.
     v.scroll("theme-scroll", ui.Box { h: .Fill, gap: 8.0 }, |mut v| {
-        v.text("theme-group-light", "Light themes · ${DESKTOP_LIGHT_THEMES}", group_st)
-        for r in 0..5u64 {
-            let i: u64 = r * 2u64
-            v.row("theme-row-${r}", ui.Box { h: .Fixed { pt: 38.0 }, gap: 8.0 }, |mut v| {
-                draw_theme_card(DESKTOP_THEMES[i], DESKTOP_THEME_NAMES[i], DESKTOP_THEMES[i] == current_theme, mut v, t)
-                draw_theme_card(DESKTOP_THEMES[i + 1u64], DESKTOP_THEME_NAMES[i + 1u64], DESKTOP_THEMES[i + 1u64] == current_theme, mut v, t)
-            })
-        }
-        v.text("theme-group-dark", "Dark themes · ${DESKTOP_THEMES.len - DESKTOP_LIGHT_THEMES}", group_st)
-        for r in 0..8u64 {
-            let i: u64 = DESKTOP_LIGHT_THEMES + r * 2u64
-            let row_i: u64 = 5u64 + r
-            v.row("theme-row-${row_i}", ui.Box { h: .Fixed { pt: 38.0 }, gap: 8.0 }, |mut v| {
-                draw_theme_card(DESKTOP_THEMES[i], DESKTOP_THEME_NAMES[i], DESKTOP_THEMES[i] == current_theme, mut v, t)
-                if i + 1u64 < DESKTOP_THEMES.len {
-                    draw_theme_card(DESKTOP_THEMES[i + 1u64], DESKTOP_THEME_NAMES[i + 1u64], DESKTOP_THEMES[i + 1u64] == current_theme, mut v, t)
-                } else {
-                    v.spacer("theme-pad-${row_i}", .Fill, .Hug)
+        v.row("theme-columns", ui.Box { h: .Hug, gap: 8.0, align: .Start }, |mut v| {
+            v.col("theme-col-light", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }, |mut v| {
+                v.text("theme-group-light", "Light themes · ${DESKTOP_LIGHT_THEMES}", group_st)
+                for i in 0..DESKTOP_LIGHT_THEMES {
+                    draw_theme_card(DESKTOP_THEMES[i], DESKTOP_THEME_NAMES[i], DESKTOP_THEMES[i] == current_theme, mut v, t)
                 }
             })
-        }
+            v.col("theme-col-dark", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }, |mut v| {
+                v.text("theme-group-dark", "Dark themes · ${DESKTOP_THEMES.len - DESKTOP_LIGHT_THEMES}", group_st)
+                for i in DESKTOP_LIGHT_THEMES..DESKTOP_THEMES.len {
+                    draw_theme_card(DESKTOP_THEMES[i], DESKTOP_THEME_NAMES[i], DESKTOP_THEMES[i] == current_theme, mut v, t)
+                }
+            })
+        })
     })
 }
 
@@ -1737,7 +1744,9 @@ priv fn desktop_draw(s: Desktop, mut v: ui.View<DesktopMsg>) {
                 } else {
                     draw_sidebar_action(mut v, "focus-todo", "+1  Add to-do", t, move DesktopMsg.FocusTodo)
                 }
-                v.scroll("list", ui.Box { h: .Fill, gap: 3.0 }, |mut v| {
+                // No gap between title rows: their hit boxes touch so gliding from one title to the
+                // next hands the hover over directly (the visible pills keep their own inset).
+                v.scroll("list", ui.Box { h: .Fill, gap: 0.0 }, |mut v| {
                     if list_mode == 0u64 { draw_notes_list(s, mut v, t) } else { draw_todos_sidebar(s, mut v, t) }
                 })
                 v.row("foot", ui.Box { h: .Hug, gap: 8.0, align: .Center }, |mut v| {

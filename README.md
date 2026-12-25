@@ -9,9 +9,9 @@ Written in [Blood](https://github.com/anomalyco/blood) as one ~1 MB web binary p
 - **Simple editor** — title, body, autosave, search, newest first, keyboard shortcuts, and hover-preview cards that let you read a note (or to-do) right from the list without opening it. A leading `:` (Shift+`.` on a German keyboard) starts a Stichpunkt bullet.
 - **To-do lists** — a second list beside your notes: add, check off, delete, clear completed, search, with a progress bar. Notes and to-dos live in the same file and browser tab, and the chosen note font also styles the To-dos page (web and desktop), while the surrounding interface stays in Libron. The **New note** / **Add to-do** buttons wear a **+1** badge on the left.
 - **Native desktop app** — `buarlski-desktop` is a real Blood `pkg/ui` window (no browser, no Electron) that opens the same `notes.json`, so you can switch between the web and desktop views freely. The installer adds a launcher entry and icon, so it shows up in app launchers such as Quickshell, rofi, wofi, GNOME and KDE. The desktop note editor shows eight body lines under **Body**: a full line wraps its overflow onto the line below, `Enter` moves down a line, and a leading `:` makes a Stichpunkt bullet.
-- **A theme page worth visiting** — 25 hand-tuned themes, including T3 Code Dark/Soft/Light/Soft Light (near-black neutrals + electric blue), Tokyo Night, Cappuccino, Catppuccin Mocha/Latte, Nord, Dracula, Gruvbox Dark/Light, Everforest, Rosé Pine/Dawn, One Dark, GitHub Dark/Light, Monokai, Kanagawa, Carbon and Solarized Light, sorted into **Light themes** and **Dark themes** (with All / Light / Dark filter chips), live previews, any accent colour, separate **wallpapers for Notes and To-dos**, text size, line spacing, page width, raw custom CSS, and eight note fonts. Works in the web app; the desktop app switches its palette, accent, note font and wallpapers from the same page.
+- **A theme page worth visiting** — 25 hand-tuned themes, including T3 Code Dark/Soft/Light/Soft Light (near-black neutrals + electric blue), Tokyo Night, Cappuccino, Catppuccin Mocha/Latte, Nord, Dracula, Gruvbox Dark/Light, Everforest, Rosé Pine/Dawn, One Dark, GitHub Dark/Light, Monokai, Kanagawa, Carbon and Solarized Light, sorted into **Light themes** and **Dark themes** — light on the left, dark on the right (with All / Light / Dark filter chips), live previews, any accent colour, separate **wallpapers for Notes and To-dos**, text size, line spacing, page width, raw custom CSS, and eight note fonts. Works in the web app; the desktop app switches its palette, accent, note font and wallpapers from the same page.
 - **Bundled fonts** — [Libron](https://github.com/nicoverbruggen/libron), [Departure Mono](https://departuremono.com), JetBrains Mono, Fraunces and Atkinson Hyperlegible ship inside the binary, so notes look the same everywhere with no web-font CDN. The interface itself (brand, tabs, buttons, labels, hints, settings) is set in Libron; the chosen note font styles notes and the To-dos page.
-- **Smooth by default** — eased transitions with a touch of motion blur for theme changes, list switches, sidebar entries, note swaps, hover previews, checkboxes, buttons and dialogs, plus full `prefers-reduced-motion` support. Hover feedback answers the pointer almost at once: hovering a note or to-do title washes it in the same translucent accent tint as the selected row (just lighter), buttons underline their label, and the desktop app's hover preview card is there within a tenth of a second.
+- **Smooth by default** — eased transitions with a touch of motion blur for theme changes, list switches, sidebar entries, note swaps, hover previews, checkboxes, buttons and dialogs, plus full `prefers-reduced-motion` support. Hover feedback answers the pointer almost at once: hovering a note or to-do title washes it in the same translucent accent tint as the selected row (just lighter) and underlines the title, buttons underline their label, and the desktop app's hover preview card is there within a tenth of a second. Sidebar title rows sit close together and their hit boxes touch, so gliding from one title to the next never drops the hover or re-opens the preview.
 - **Tiny and fast** — the web app embeds the whole UI and HTTP server; nothing to install besides glibc. The desktop app is a single ~1.6 MB binary plus the wgpu-native renderer library.
 - **Works on your phone too** — responsive layout, and you can open the web app over your local network.
 
@@ -41,7 +41,7 @@ The installer downloads the latest release for your architecture, verifies its S
 Options:
 
 ```sh
-sh install.sh --version v0.8.0   # pick a specific release
+sh install.sh --version v0.9.0   # pick a specific release
 sh install.sh --dir ~/bin        # install somewhere else (library goes to <parent>/lib/buarlski)
 ```
 
@@ -155,8 +155,10 @@ buarlski-desktop
 The native window shows the same sidebar with a **Notes / To-dos** switch, the notes editor (title
 field, eight **Body** lines, **+1 New note**, **-1 Delete note**) and the to-do list (input, **Add**,
 checkboxes, **Delete**, **Clear completed**, progress bar). Hovering a note or to-do title washes it
-in a translucent accent tint (lighter than the selected row) and hovering a button underlines its
-label; the accent action buttons are leaf-shaped pebbles with their label centred. Hovering a note
+in a translucent accent tint (lighter than the selected row) and underlines it, and hovering a
+button underlines its label; the accent action buttons are leaf-shaped pebbles with their label
+centred, and sidebar titles sit in compact rows whose hit areas touch so moving between them never
+crosses a dead gap. Hovering a note
 or to-do in the sidebar (or a to-do card in the list) opens a reading preview card with the note
 title and body or the full to-do text. Everything saves automatically to the same
 `notes.json` as the web app, so you can use whichever view you like — even at the same time: both
@@ -166,7 +168,7 @@ the other one are kept.
 Click **Themes** in the sidebar footer (or start it with `buarlski-desktop --themes`) to open the
 desktop **Themes & fonts** page: accent swatches, font chips (each drawn in its own font) and notes /
 to-dos wallpaper pickers stay at the top, with all 25 theme cards painted in their own palettes
-scrolling below — grouped into Light themes first, then Dark themes. Every click applies and saves
+scrolling below in two columns — light themes on the left, dark themes on the right. Every click applies and saves
 instantly — there is no separate apply step after **Done**.
 
 The desktop app embeds TTF/OTF copies of the bundled fonts (decoded into `desktop-fonts/` inside the
@@ -286,8 +288,9 @@ web app — no desktop app required.
 
 ### Themes
 
-25 palettes, sorted into **Light themes** first and **Dark themes** second in both the web and
-desktop pages; the web page also has **All / Light / Dark** chips to filter the gallery. Picking a
+25 palettes, sorted into **Light themes** and **Dark themes** in two side-by-side columns in both
+the web and desktop pages — light on the left, dark on the right (on phones the columns stack); the
+web page also has **All / Light / Dark** chips to filter the gallery. Picking a
 theme also switches to its signature accent; the accent dots and colour picker below can override it
 afterwards.
 
@@ -484,7 +487,7 @@ BLOOD_CC=~/.local/bin/wgpu-cc blood build buarlski_desktop.main -o buarlski-desk
 BUARLSKI_DATA=/tmp/buarlski-shot ./buarlski-desktop --themes --screenshot /tmp/themes.png
 ```
 
-Releases are automated: pushing a tag like `v0.8.0` runs
+Releases are automated: pushing a tag like `v0.9.0` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks and tests the code,
 builds the web app plus the desktop app (with Clang 19 and wgpu-native v29) for Linux x86-64 and
 arm64, smoke-runs the desktop self-test from the staged archive, and publishes the tarballs with
