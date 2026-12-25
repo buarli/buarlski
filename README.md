@@ -8,9 +8,10 @@ Written in [Blood](https://github.com/anomalyco/blood) as one ~1 MB web binary p
 - **Local by default** — notes, to-dos and settings live in one plain JSON file on your PC. No account, no cloud, no telemetry.
 - **Simple editor** — title, body, autosave, search, newest first, keyboard shortcuts.
 - **To-do lists** — a second list beside your notes: add, check off, delete, clear completed, search, with a progress bar. Notes and to-dos live in the same file and browser tab.
-- **Native desktop app** — `buarlski-desktop` is a real Blood `pkg/ui` window (no browser, no Electron) that opens the same `notes.json`, so you can switch between the web and desktop views freely.
-- **Make it yours** — dark / light / paper themes, accent colours, note font (Libron, Sans, Serif, Mono), text size, line spacing, page width, and raw custom CSS. The desktop app follows your theme and accent colour.
-- **Bundled reading font** — [Libron](https://github.com/nicoverbruggen/libron) ships inside the binary, so notes look the same on every device with no web-font CDN.
+- **Native desktop app** — `buarlski-desktop` is a real Blood `pkg/ui` window (no browser, no Electron) that opens the same `notes.json`, so you can switch between the web and desktop views freely. The installer adds a launcher entry and icon, so it shows up in app launchers such as Quickshell, rofi, wofi, GNOME and KDE.
+- **A theme page worth visiting** — 13 hand-tuned themes (Buarlski Dark/Light, Tokyo Night, Cappuccino, Catppuccin Mocha, Nord, Dracula, Gruvbox Dark, Everforest, Rosé Pine, Rosé Pine Dawn, Solarized Light, Paper) with live previews, any accent colour, text size, line spacing, page width, raw custom CSS, and eight note fonts. Works in the web app; the desktop app switches its palette and accent from the same page.
+- **Bundled fonts** — [Libron](https://github.com/nicoverbruggen/libron), [Departure Mono](https://departuremono.com), JetBrains Mono, Fraunces and Atkinson Hyperlegible ship inside the binary, so notes look the same everywhere with no web-font CDN.
+- **Smooth by default** — eased transitions for theme changes, list switches, checkboxes, buttons and dialogs, plus full `prefers-reduced-motion` support.
 - **Tiny and fast** — the web app embeds the whole UI and HTTP server; nothing to install besides glibc. The desktop app is a single ~1.6 MB binary plus the wgpu-native renderer library.
 - **Works on your phone too** — responsive layout, and you can open the web app over your local network.
 
@@ -34,11 +35,13 @@ The installer downloads the latest release for your architecture, verifies its S
 | `~/.local/bin/buarlski` | web app + HTTP server |
 | `~/.local/bin/buarlski-desktop` | native desktop window |
 | `~/.local/lib/buarlski/libwgpu_native.so` | renderer library used by the desktop app |
+| `~/.local/share/applications/buarlski.desktop` | launcher entry — **buarlski** appears in Quickshell, rofi, wofi, GNOME, KDE and other app launchers |
+| `~/.local/share/icons/hicolor/scalable/apps/buarlski.svg` | app icon used by the launcher entry and window switchers |
 
 Options:
 
 ```sh
-sh install.sh --version v0.3.0   # pick a specific release
+sh install.sh --version v0.4.0   # pick a specific release
 sh install.sh --dir ~/bin        # install somewhere else (library goes to <parent>/lib/buarlski)
 ```
 
@@ -46,7 +49,9 @@ The web binary needs glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, Fedora 35+)
 also needs a Wayland or X11 desktop with a Vulkan driver and the usual desktop libraries
 (`libwayland-client`, `libxcb`, `libxcb-randr`, `libxkbcommon`, `libharfbuzz`, `libfontconfig`,
 `libfreetype`); every mainstream Linux desktop already has them. If you extract the tarball by hand,
-run `./buarlski-desktop` next to its `lib/` folder.
+run `./buarlski-desktop` next to its `lib/` folder; to add it to launchers, copy `buarlski.desktop`
+to `~/.local/share/applications/` (change its `Exec=` to the absolute binary path) and
+`buarlski.svg` to `~/.local/share/icons/hicolor/scalable/apps/`.
 
 ### Build from source
 
@@ -152,14 +157,21 @@ and body fields, **New note**, **Delete note**) and the to-do list (input, **Add
 **Delete**, **Clear completed**, progress bar). Everything saves automatically to the same
 `notes.json` as the web app, so you can use whichever view you like — even at the same time: both
 apps re-read the file before every change and apply only their own edit on top, so edits made in
-the other one are kept. The desktop app honours your saved dark/light theme and accent colour from
-the settings sheet; use **Light mode / Dark mode** in the sidebar footer to flip it.
+the other one are kept.
+
+Click **Themes** in the sidebar footer (or start it with `buarlski-desktop --themes`) to open the
+desktop **Themes & fonts** page: theme cards painted in their own palettes, accent swatches and the
+note-font picker. Theme and accent apply to the desktop window instantly; the font choice is saved
+to the shared settings and styles notes in the web app (the desktop window keeps the system UI
+font). All 13 themes from the web gallery are available on the desktop too.
 
 ![buarlski desktop app](docs/desktop.png)
 
 The desktop build edits one line at a time per field (the newline-free title/body fields of the
 current `pkg/ui` toolkit); use the web app for long multi-paragraph notes. Both views share the
-same data, so nothing is lost by switching.
+same data, so nothing is lost by switching. After installing, look for **buarlski** in your app
+launcher (Quickshell apps tab, rofi, wofi, …); `buarlski.desktop` points `Exec=` at the installed
+binary.
 
 ### Environment variables
 
@@ -196,9 +208,9 @@ you can back up, sync, or edit by hand:
     { "id": 9, "text": "Water the plants", "done": true }
   ],
   "config": {
-    "theme": "dark",
-    "accent": "#e07a5f",
-    "font": "libron",
+    "theme": "tokyo-night",
+    "accent": "#7aa2f7",
+    "font": "departure",
     "note_size": 17,
     "spacing": "normal",
     "width": "medium",
@@ -208,39 +220,81 @@ you can back up, sync, or edit by hand:
 ```
 
 Notes and to-dos share one id sequence (`next_id`). Files written before to-dos existed simply
-load with an empty `todos` list — nothing to migrate.
+load with an empty `todos` list — nothing to migrate. Unknown theme or font ids fall back to the
+defaults (`dark`, `libron`), so files from older releases keep loading.
 
-## Customization
+## Themes & fonts
 
-Open the customisation sheet with the sliders icon at the top of the sidebar. Changes preview live;
-**Cancel** or `Esc` reverts them, **Save changes** stores them alongside your notes. Reset restores
-the defaults.
+Open the **Themes & fonts** page with the palette button at the top of the sidebar or the moon/sun
+button at the bottom (both open the same full-screen page, in the web app and on the desktop). Every
+change previews live across the whole app; **Cancel** or `Esc` reverts it, **Save changes** stores
+it in `notes.json`, and **Reset to defaults** puts everything back. The page works entirely in the
+web app — no desktop app required.
+
+![buarlski themes and fonts page](docs/theme-page.png)
+
+### Themes
+
+13 palettes, grouped into dark and light. Picking a theme also switches to its signature accent;
+the accent dots and colour picker below can override it afterwards.
+
+| Dark | Light |
+| --- | --- |
+| Buarlski Dark (`dark`) | Buarlski Light (`light`) |
+| Tokyo Night (`tokyo-night`) | Paper (`paper`) |
+| Catppuccin Mocha (`catppuccin-mocha`) | Cappuccino (`cappuccino`) |
+| Nord (`nord`) | Rosé Pine Dawn (`rose-pine-dawn`) |
+| Dracula (`dracula`) | Solarized Light (`solarized-light`) |
+| Gruvbox Dark (`gruvbox`) | |
+| Everforest (`everforest`) | |
+| Rosé Pine (`rose-pine`) | |
+
+`capuccino` is accepted as an alias for `cappuccino`. Each card shows a miniature preview of the
+theme's background, sidebar, text and accent colours before you pick it.
+
+### Note fonts
+
+Eight choices, picked from preview cards rendered in each font:
+
+| Font id | Family | Where it comes from |
+| --- | --- | --- |
+| `libron` | **Libron** | bundled (default; bookish reading serif with real italic/bold) |
+| `departure` | **Departure Mono** | bundled pixel monospace ([departuremono.com](https://departuremono.com)) |
+| `jetbrains` | **JetBrains Mono** | bundled coding monospace |
+| `fraunces` | **Fraunces** | bundled soft display serif with variable weight 100–900 |
+| `atkinson` | **Atkinson Hyperlegible** | bundled high-contrast sans |
+| `sans` | System Sans | your OS interface font |
+| `serif` | System Serif | your OS serif |
+| `mono` | System Mono | your OS monospace |
+
+All five bundled families are WOFF2 files embedded in the binary and served from `/fonts/...`; see
+[`fonts/README.md`](fonts/README.md) for versions, byte counts and licenses.
+
+### Reading comfort
 
 | Option | Values | Default |
 | --- | --- | --- |
-| Theme | Dark, Light, Paper | Dark |
 | Accent colour | 8 presets or any custom colour | `#e07a5f` |
-| Note font | Libron, Sans, Serif, Mono | Libron |
 | Text size | 13–28 px | 17 px |
 | Line spacing | Compact (1.5), Normal (1.75), Relaxed (2.0) | Normal |
 | Page width | Narrow (620 px), Medium (800 px), Wide (1040 px) | Medium |
 | Custom CSS | any CSS | empty |
 
-The moon/sun button at the bottom of the sidebar cycles the theme without opening the sheet. The
-desktop app reads the saved theme (dark vs. light) and accent colour from this same configuration.
+### Custom CSS variables
 
-Everything above is driven by CSS variables, so custom CSS can override any of it. Handy variables:
+Everything is driven by CSS variables, so custom CSS can override any of it (active theme rules
+apply on `:root`, and `[data-theme="tokyo-night"]`-style selectors also match):
 
 | Variable | Default | Controls |
 | --- | --- | --- |
 | `--font-note` | `var(--font-libron)` | note title and body font |
-| `--font-libron` | `"Libron"`, then serif fallbacks | the bundled Libron font stack |
+| `--font-libron`, `--font-departure`, `--font-jetbrains`, `--font-fraunces`, `--font-atkinson` | bundled stacks | font stacks for each bundled family |
 | `--note-size` | `17px` | note body text size |
 | `--line` | `1.75` | note body line height |
 | `--doc-width` | `800px` | editor column width |
 | `--accent`, `--accent-fg` | `#e07a5f`, computed | accent colour and text on top of it |
 | `--radius` | `10px` | corner rounding |
-| `--bg`, `--bg-soft`, `--panel`, `--panel-2`, `--text`, `--muted`, `--border` | per theme | colours |
+| `--bg`, `--bg-soft`, `--panel`, `--panel-2`, `--text`, `--muted`, `--faint`, `--border`, `--hover`, `--shadow` | per theme | colours |
 | `--font-ui`, `--font-mono` | system stacks | interface fonts |
 
 The buttons and sidebar stay on the system sans stack by default; add `:root { --font-ui: var(--font-libron); }` to Custom CSS if you want Libron everywhere.
@@ -255,6 +309,13 @@ For example:
 .title-input { letter-spacing: -0.02em; }
 ```
 
+### Animations
+
+Colours cross-fade when you switch theme or accent, views slide/fade in when switching between
+Notes and To-dos, theme and font cards lift on hover and stagger into view, checkboxes pop when
+ticked, and buttons, dialogs and toasts use the same eased timing. Everything is plain CSS and
+respects `prefers-reduced-motion: reduce`, which turns animations and smooth scrolling off.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
@@ -263,7 +324,7 @@ For example:
 | `Ctrl+K` / `Cmd+K` | Focus search |
 | `Ctrl+S` / `Cmd+S` | Save the current note now (desktop: save immediately) |
 | `Enter` | In To-dos mode: add the to-do; in the search box: open the first result |
-| `Esc` | Clear search / the to-do box, or close the open dialog |
+| `Esc` | Clear search / the to-do box, or close the open dialog (theme page included; reverts unsaved previews) |
 | `↓` / `↑` / `Home` / `End` | Move through sidebar results |
 
 ## HTTP API
@@ -283,9 +344,9 @@ The web UI is a thin client over a small JSON API, so you can script it too:
 | `PUT /api/config` | any config fields | `200` + sanitized config |
 
 `PUT /api/todos/{id}` replaces text and done state in place, so a checkbox toggle is just
-`{ "text": "<same text>", "done": true }`. Invalid config values fall back to defaults
-(`note_size` is clamped to 13–28). Unknown JSON fields are ignored, and older data files keep
-loading.
+`{ "text": "<same text>", "done": true }`. `PUT /api/config` accepts the 13 theme ids and 8 font
+ids listed above; invalid values fall back to defaults (`note_size` is clamped to 13–28). Unknown
+JSON fields are ignored, and older data files keep loading.
 
 ## Development
 
@@ -296,11 +357,13 @@ The repository is a small Blood workspace: the web app at the root and the nativ
 | --- | --- |
 | `main.blood` | HTTP server, routes, env parsing, graceful shutdown |
 | `store.blood` | data model (notes, to-dos, config), atomic JSON persistence, shared helpers |
-| `web.blood` | embedded HTML, CSS and vanilla JS (Notes + To-dos views) |
-| `fonts.blood` | embedded Libron WOFF2 payloads |
+| `web.blood` | embedded HTML, CSS and vanilla JS (Notes + To-dos views, theme page, animations) |
+| `fonts.blood` | embedded WOFF2 payloads for the five bundled font families |
+| `fonts/` | font licenses, notes and regeneration steps |
 | `store_tests.blood`, `app_tests.blood` | unit tests and in-memory HTTP tests |
-| `desktop/desktop.blood` | native `pkg/ui` window: layout, drawing, message handling |
+| `desktop/desktop.blood` | native `pkg/ui` window: layout, drawing, theme page, message handling |
 | `desktop/selftest.blood` | headless end-to-end UI self-test (`buarlski-desktop --selftest`) |
+| `packaging/buarlski.desktop`, `packaging/buarlski.svg` | launcher entry and icon shipped in releases |
 | `workspace.blood` | workspace members (`.`, `desktop`) and http capability grants |
 
 ```sh
@@ -313,25 +376,32 @@ blood build buarlski.main -o buarlski
 
 The desktop build needs the `wgpu-cc` wrapper described under
 [Build from source](#build-from-source). Its self-test drives the real `ui.Scene` (clicks, typing,
-Enter, shortcuts, persistence, theme toggle) without opening a window:
+Enter, shortcuts, persistence, cross-app merges, theme page picks) without opening a window:
 
 ```sh
 BLOOD_CC=~/.local/bin/wgpu-cc blood build buarlski_desktop.main -o buarlski-desktop
 ./buarlski-desktop --selftest
 ```
 
-Releases are automated: pushing a tag like `v0.3.0` runs
+Releases are automated: pushing a tag like `v0.4.0` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks and tests the code,
 builds the web app plus the desktop app (with Clang 19 and wgpu-native v29) for Linux x86-64 and
 arm64, smoke-runs the desktop self-test from the staged archive, and publishes the tarballs with
-`SHA256SUMS.txt` on the Releases page.
+`SHA256SUMS.txt` on the Releases page. Tarballs include both binaries, `lib/libwgpu_native.so`,
+`buarlski.desktop`, `buarlski.svg`, the fonts and their licenses; `install.sh` installs the
+binaries, renderer library, launcher entry and icon.
 
 ## Credits
 
-- [Libron](https://github.com/nicoverbruggen/libron) by Nico Verbruggen, a reading-optimised serif based on Readerly and Newsreader — SIL Open Font License 1.1. The four WOFF2 files are embedded in the binary; see [`fonts/OFL.txt`](fonts/OFL.txt) and [`fonts/README.md`](fonts/README.md).
+- [Libron](https://github.com/nicoverbruggen/libron) by Nico Verbruggen, a reading-optimised serif based on Readerly and Newsreader — SIL Open Font License 1.1; see [`fonts/OFL.txt`](fonts/OFL.txt).
+- [Departure Mono](https://departuremono.com) by Helena Zhang — SIL Open Font License 1.1; see [`fonts/licenses/DepartureMono-OFL.txt`](fonts/licenses/DepartureMono-OFL.txt).
+- [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) by The JetBrains Mono Project Authors — SIL Open Font License 1.1; see [`fonts/licenses/JetBrainsMono-OFL.txt`](fonts/licenses/JetBrainsMono-OFL.txt).
+- [Fraunces](https://github.com/undercasetype/Fraunces) by The Fraunces Project Authors — SIL Open Font License 1.1; see [`fonts/licenses/Fraunces-OFL.txt`](fonts/licenses/Fraunces-OFL.txt).
+- [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont) by the Braille Institute of America — SIL Open Font License 1.1; see [`fonts/licenses/AtkinsonHyperlegible-OFL.txt`](fonts/licenses/AtkinsonHyperlegible-OFL.txt).
+- The app icon uses the letter “b” from Libron Bold.
 - [wgpu-native](https://github.com/gfx-rs/wgpu-native) provides the Vulkan-backed renderer used by the native desktop window (BSD-3-Clause; `libwgpu_native.so` is bundled in release archives, not stored in this repository).
 - Built with [Blood](https://github.com/anomalyco/blood).
 
 ## License
 
-[MIT](LICENSE) for the app. The bundled Libron font is under the [SIL Open Font License 1.1](fonts/OFL.txt).
+[MIT](LICENSE) for the app. The bundled fonts are under the [SIL Open Font License 1.1](fonts/README.md).

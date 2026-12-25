@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=buarlski
+GenericName=Notes & To-dos
+Comment=Simple local notes and to-do lists
+Exec=buarlski-desktop
+Icon=buarlski
+Terminal=false
+Categories=Utility;TextEditor;
+Keywords=notes;note;todo;todos;to-do;tasks;list;writing;
+StartupNotify=true
+StartupWMClass=buarlski

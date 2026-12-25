@@ -107,11 +107,26 @@ priv fn valid_accent(s: str) -> bool {
     true
 }
 
+/// Theme ids the web and desktop apps know how to paint. Keep this list in sync with `THEMES` in
+/// `web.blood` and the palette switch in `desktop/desktop.blood`.
+priv fn valid_theme(s: str) -> bool {
+    s == "dark" || s == "light" || s == "paper"
+        || s == "tokyo-night" || s == "cappuccino" || s == "catppuccin-mocha"
+        || s == "nord" || s == "dracula" || s == "gruvbox"
+        || s == "everforest" || s == "rose-pine" || s == "rose-pine-dawn" || s == "solarized-light"
+}
+
+/// Note font ids; the first five are bundled WOFF2 files, the last three are system stacks.
+priv fn valid_font(s: str) -> bool {
+    s == "libron" || s == "departure" || s == "jetbrains" || s == "fraunces" || s == "atkinson"
+        || s == "sans" || s == "serif" || s == "mono"
+}
+
 /// Clamps untrusted settings to values the stylesheet understands.
 priv fn sanitize_config(c: Config) -> Config {
-    let theme: str = if c.theme == "light" || c.theme == "paper" { c.theme.clone() } else { "dark" }
+    let theme: str = if c.theme == "capuccino" { "cappuccino" } else if valid_theme(c.theme) { c.theme.clone() } else { "dark" }
     let accent: str = if valid_accent(c.accent) { c.accent.clone() } else { "#e07a5f" }
-    let font: str = if c.font == "sans" || c.font == "serif" || c.font == "mono" { c.font.clone() } else { "libron" }
+    let font: str = if valid_font(c.font) { c.font.clone() } else { "libron" }
     let note_size: u64 = if c.note_size < 13u64 { 13u64 } else if c.note_size > 28u64 { 28u64 } else { c.note_size }
     let spacing: str = if c.spacing == "compact" || c.spacing == "relaxed" { c.spacing.clone() } else { "normal" }
     let width: str = if c.width == "narrow" || c.width == "wide" { c.width.clone() } else { "medium" }
@@ -223,8 +238,8 @@ pub fn clear_done_todos(mut data: Data) -> u64 {
     removed
 }
 
-/// Replaces the stored settings with a sanitized copy.
-priv fn set_config(mut data: Data, input: Config) -> Config {
+/// Replaces the stored settings with a sanitized copy (shared with the desktop app).
+pub fn set_config(mut data: Data, input: Config) -> Config {
     data.config = sanitize_config(input)
     data.config.clone()
 }

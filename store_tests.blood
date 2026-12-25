@@ -64,6 +64,17 @@ test "config is sanitized before it is stored" {
     assert plain.font == "libron" && plain.theme == "dark" && plain.note_size == 17u64
     let sans: Config = set_config(mut data, Config { font: "sans" })
     assert sans.font == "sans"
+    // Bundled font choices and the expanded theme gallery are accepted.
+    for font in ["libron", "departure", "jetbrains", "fraunces", "atkinson", "sans", "serif", "mono"] {
+        let picked: Config = set_config(mut data, Config { font: font.clone() })
+        assert picked.font == font
+    }
+    for theme_id in ["dark", "light", "paper", "tokyo-night", "cappuccino", "catppuccin-mocha", "nord", "dracula", "gruvbox", "everforest", "rose-pine", "rose-pine-dawn", "solarized-light"] {
+        let picked: Config = set_config(mut data, Config { theme: theme_id.clone() })
+        assert picked.theme == theme_id
+    }
+    let alias: Config = set_config(mut data, Config { theme: "capuccino" })
+    assert alias.theme == "cappuccino"
 }
 
 test "older config files pick up defaults for newer settings" {

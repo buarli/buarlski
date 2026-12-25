@@ -18,8 +18,8 @@ const INDEX_HTML: str = r##"<!doctype html>
   <aside class="sidebar" aria-label="Notes sidebar">
     <div class="brand-row">
       <div class="brand"><span class="logo">b</span><span class="brand-name">buarlski</span></div>
-      <button type="button" class="icon-btn" id="settings-btn" title="Customize" aria-label="Customize">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+      <button type="button" class="icon-btn" id="settings-btn" title="Themes &amp; fonts" aria-label="Themes &amp; fonts">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.6a2.4 2.4 0 0 0 0-4.8h-.8a2.2 2.2 0 0 1 0-4.4h4.2A4 4 0 0 0 21 7.8C21 5 17 3 12 3Z"/><circle cx="7.6" cy="11.2" r="1"/><circle cx="10.2" cy="7.6" r="1"/><circle cx="14.6" cy="7.6" r="1"/></svg>
       </button>
     </div>
     <div class="mode-tabs" role="tablist" aria-label="Notes or to-dos">
@@ -47,7 +47,7 @@ const INDEX_HTML: str = r##"<!doctype html>
     <nav class="notes" id="notes" aria-label="Notes"></nav>
     <div class="side-foot">
       <span class="local"><i></i>Stored on this PC</span>
-      <button type="button" class="icon-btn" id="theme-btn" title="Change theme" aria-label="Change theme"></button>
+      <button type="button" class="icon-btn" id="theme-btn" title="Themes &amp; fonts" aria-label="Themes &amp; fonts"></button>
     </div>
   </aside>
 
@@ -122,87 +122,112 @@ const INDEX_HTML: str = r##"<!doctype html>
   </main>
 </div>
 
-<dialog id="settings" class="sheet" aria-labelledby="settings-title">
-  <div class="sheet-inner">
-    <div class="sheet-head">
-      <div>
-        <h2 id="settings-title">Make it yours</h2>
-        <p>Saved on this computer alongside your notes.</p>
+<dialog id="settings" class="theme-page" aria-labelledby="settings-title">
+  <div class="theme-page-shell">
+    <header class="theme-page-head">
+      <div class="theme-page-title">
+        <span class="theme-page-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.6a2.4 2.4 0 0 0 0-4.8h-.8a2.2 2.2 0 0 1 0-4.4h4.2A4 4 0 0 0 21 7.8C21 5 17 3 12 3Z"/><circle cx="7.6" cy="11.2" r="1"/><circle cx="10.2" cy="7.6" r="1"/><circle cx="14.6" cy="7.6" r="1"/></svg>
+        </span>
+        <div>
+          <h2 id="settings-title">Themes &amp; fonts</h2>
+          <p>Pick a palette, accent and note font. Changes preview live on the whole app.</p>
+        </div>
       </div>
-      <button type="button" class="icon-btn" id="settings-close" aria-label="Close settings">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-      </button>
+      <div class="theme-page-head-actions">
+        <span class="theme-now" id="theme-now">Buarlski Dark</span>
+        <button type="button" class="icon-btn" id="settings-close" title="Close" aria-label="Close theme page">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="theme-page-body" id="theme-page-body">
+      <div class="theme-page-inner">
+        <section class="tp-section" aria-labelledby="tp-themes-heading">
+          <div class="tp-section-head">
+            <h3 id="tp-themes-heading">Themes</h3>
+            <p>Choose a mood. Every theme works with any accent colour; picking one starts with its signature accent.</p>
+          </div>
+          <div id="themes">
+            <div class="tp-group-label"><i class="tp-kind-dot" data-kind="dark"></i>Dark</div>
+            <div class="themes-grid" id="themes-dark" role="group" aria-label="Dark themes"></div>
+            <div class="tp-group-label"><i class="tp-kind-dot" data-kind="light"></i>Light</div>
+            <div class="themes-grid" id="themes-light" role="group" aria-label="Light themes"></div>
+          </div>
+        </section>
+
+        <section class="tp-section" aria-labelledby="tp-accent-heading">
+          <div class="tp-section-head">
+            <h3 id="tp-accent-heading">Accent colour</h3>
+            <p>Used for buttons, checkboxes, highlights and focus rings.</p>
+          </div>
+          <div class="accents" id="accents">
+            <button type="button" class="dot" data-accent="#e07a5f" style="--dot:#e07a5f" aria-label="Coral"></button>
+            <button type="button" class="dot" data-accent="#e6b450" style="--dot:#e6b450" aria-label="Amber"></button>
+            <button type="button" class="dot" data-accent="#7fa37a" style="--dot:#7fa37a" aria-label="Sage"></button>
+            <button type="button" class="dot" data-accent="#5b9bd5" style="--dot:#5b9bd5" aria-label="Sky"></button>
+            <button type="button" class="dot" data-accent="#8b7fd6" style="--dot:#8b7fd6" aria-label="Violet"></button>
+            <button type="button" class="dot" data-accent="#d97a9c" style="--dot:#d97a9c" aria-label="Rose"></button>
+            <button type="button" class="dot" data-accent="#4fb3a5" style="--dot:#4fb3a5" aria-label="Teal"></button>
+            <button type="button" class="dot" data-accent="#a8a29e" style="--dot:#a8a29e" aria-label="Stone"></button>
+            <label class="pick" title="Pick any colour">
+              <input type="color" id="accent" value="#e07a5f" aria-label="Custom accent colour">
+            </label>
+          </div>
+        </section>
+
+        <section class="tp-section" aria-labelledby="tp-fonts-heading">
+          <div class="tp-section-head">
+            <h3 id="tp-fonts-heading">Note font</h3>
+            <p>Used for note titles and body text. The bundled fonts are embedded in the app, so they work offline in the web and desktop versions.</p>
+          </div>
+          <div class="font-grid" id="fonts" role="group" aria-label="Note font"></div>
+        </section>
+
+        <section class="tp-section" aria-labelledby="tp-reading-heading">
+          <div class="tp-section-head">
+            <h3 id="tp-reading-heading">Reading comfort</h3>
+            <p>Size, line spacing, page width and your own CSS.</p>
+          </div>
+          <div class="tp-prefs">
+            <div class="field">
+              <label class="label" for="note-size">Text size <span class="label-note" id="note-size-value">17 px</span></label>
+              <input type="range" id="note-size" class="range" min="13" max="28" step="1" value="17">
+            </div>
+            <div class="field">
+              <span class="label">Line spacing</span>
+              <div class="chips" id="spacings" role="group" aria-label="Line spacing">
+                <button type="button" class="chip" data-spacing="compact">Compact</button>
+                <button type="button" class="chip" data-spacing="normal">Normal</button>
+                <button type="button" class="chip" data-spacing="relaxed">Relaxed</button>
+              </div>
+            </div>
+            <div class="field">
+              <span class="label">Page width</span>
+              <div class="chips" id="widths" role="group" aria-label="Page width">
+                <button type="button" class="chip" data-width="narrow">Narrow</button>
+                <button type="button" class="chip" data-width="medium">Medium</button>
+                <button type="button" class="chip" data-width="wide">Wide</button>
+              </div>
+            </div>
+          </div>
+          <div class="field tp-css">
+            <label class="label" for="custom-css">Custom CSS <span class="label-note">optional</span></label>
+            <textarea id="custom-css" class="css" spellcheck="false" placeholder=":root {&#10;  --font-note: Georgia, serif;&#10;  --note-size: 19px;&#10;  --radius: 14px;&#10;}"></textarea>
+            <p class="hint">Fine-tune anything with CSS. Handy variables: <code>--font-note</code>, <code>--note-size</code>, <code>--line</code>, <code>--doc-width</code>, <code>--accent</code>, <code>--bg</code>, <code>--panel</code>, <code>--text</code>, <code>--radius</code>. Any selector works. Theme blocks such as <code>[data-theme="tokyo-night"]</code> are available too.</p>
+          </div>
+        </section>
+      </div>
     </div>
-    <div class="sheet-body">
-      <div class="field">
-        <span class="label">Theme</span>
-        <div class="themes" id="themes">
-          <button type="button" class="theme-card" data-theme="dark"><span class="swatch sw-dark"><i class="s1"></i><i class="s2"></i><i class="s3"></i></span>Dark</button>
-          <button type="button" class="theme-card" data-theme="light"><span class="swatch sw-light"><i class="s1"></i><i class="s2"></i><i class="s3"></i></span>Light</button>
-          <button type="button" class="theme-card" data-theme="paper"><span class="swatch sw-paper"><i class="s1"></i><i class="s2"></i><i class="s3"></i></span>Paper</button>
-        </div>
-      </div>
-      <div class="field">
-        <label class="label" for="accent">Accent colour</label>
-        <div class="accents" id="accents">
-          <button type="button" class="dot" data-accent="#e07a5f" style="--dot:#e07a5f" aria-label="Coral"></button>
-          <button type="button" class="dot" data-accent="#e6b450" style="--dot:#e6b450" aria-label="Amber"></button>
-          <button type="button" class="dot" data-accent="#7fa37a" style="--dot:#7fa37a" aria-label="Sage"></button>
-          <button type="button" class="dot" data-accent="#5b9bd5" style="--dot:#5b9bd5" aria-label="Sky"></button>
-          <button type="button" class="dot" data-accent="#8b7fd6" style="--dot:#8b7fd6" aria-label="Violet"></button>
-          <button type="button" class="dot" data-accent="#d97a9c" style="--dot:#d97a9c" aria-label="Rose"></button>
-          <button type="button" class="dot" data-accent="#4fb3a5" style="--dot:#4fb3a5" aria-label="Teal"></button>
-          <button type="button" class="dot" data-accent="#a8a29e" style="--dot:#a8a29e" aria-label="Stone"></button>
-          <label class="pick" title="Pick any colour">
-            <input type="color" id="accent" value="#e07a5f" aria-label="Custom accent colour">
-          </label>
-        </div>
-      </div>
-      <div class="field-row">
-        <div class="field">
-          <span class="label">Note font</span>
-          <div class="chips" id="fonts" role="group" aria-label="Note font">
-            <button type="button" class="chip" data-font="libron">Libron</button>
-            <button type="button" class="chip" data-font="sans">Sans</button>
-            <button type="button" class="chip" data-font="serif">Serif</button>
-            <button type="button" class="chip" data-font="mono">Mono</button>
-          </div>
-        </div>
-        <div class="field">
-          <span class="label">Line spacing</span>
-          <div class="chips" id="spacings" role="group" aria-label="Line spacing">
-            <button type="button" class="chip" data-spacing="compact">Compact</button>
-            <button type="button" class="chip" data-spacing="normal">Normal</button>
-            <button type="button" class="chip" data-spacing="relaxed">Relaxed</button>
-          </div>
-        </div>
-      </div>
-      <div class="field-row">
-        <div class="field">
-          <label class="label" for="note-size">Text size <span class="label-note" id="note-size-value">17 px</span></label>
-          <input type="range" id="note-size" class="range" min="13" max="28" step="1" value="17">
-        </div>
-        <div class="field">
-          <span class="label">Page width</span>
-          <div class="chips" id="widths" role="group" aria-label="Page width">
-            <button type="button" class="chip" data-width="narrow">Narrow</button>
-            <button type="button" class="chip" data-width="medium">Medium</button>
-            <button type="button" class="chip" data-width="wide">Wide</button>
-          </div>
-        </div>
-      </div>
-      <div class="field">
-        <label class="label" for="custom-css">Custom CSS <span class="label-note">optional</span></label>
-        <textarea id="custom-css" class="css" spellcheck="false" placeholder=":root {&#10;  --font-note: Georgia, serif;&#10;  --note-size: 19px;&#10;  --radius: 14px;&#10;}"></textarea>
-        <p class="hint">Fine-tune anything with CSS. Handy variables: <code>--font-note</code>, <code>--note-size</code>, <code>--line</code>, <code>--doc-width</code>, <code>--accent</code>, <code>--bg</code>, <code>--panel</code>, <code>--text</code>, <code>--radius</code>. Any selector works.</p>
-      </div>
-    </div>
-    <div class="sheet-foot">
-      <button type="button" class="btn ghost" id="reset-settings">Reset</button>
+
+    <footer class="theme-page-foot">
+      <button type="button" class="btn ghost" id="reset-settings">Reset to defaults</button>
       <span class="spacer"></span>
+      <span class="tp-foot-note" id="settings-note">Live preview — save to keep it</span>
       <button type="button" class="btn ghost" id="cancel-settings">Cancel</button>
       <button type="button" class="btn primary" id="save-settings">Save changes</button>
-    </div>
+    </footer>
   </div>
 </dialog>
 
@@ -246,6 +271,36 @@ const APP_CSS: str = r##"@font-face {
   src: url("/fonts/libron-bold-italic.woff2") format("woff2");
   font-weight: 700; font-style: italic; font-display: swap;
 }
+@font-face {
+  font-family: "Departure Mono";
+  src: url("/fonts/departure-mono-regular.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-regular.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-bold.woff2") format("woff2");
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/fraunces-regular.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  src: url("/fonts/atkinson-regular.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  src: url("/fonts/atkinson-bold.woff2") format("woff2");
+  font-weight: 700; font-style: normal; font-display: swap;
+}
 :root {
   --accent: #e07a5f;
   --accent-fg: #1c1917;
@@ -253,6 +308,10 @@ const APP_CSS: str = r##"@font-face {
   --font-libron: "Libron", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
   --font-note: var(--font-libron);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-departure: "Departure Mono", "JetBrains Mono", ui-monospace, monospace;
+  --font-jetbrains: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-fraunces: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-atkinson: "Atkinson Hyperlegible", var(--font-ui);
   --note-size: 17px;
   --line: 1.75;
   --doc-width: 800px;
@@ -551,11 +610,6 @@ kbd {
 }
 .todo-check:hover { border-color: var(--accent); }
 .todo-check:checked { background: var(--accent); border-color: var(--accent); }
-.todo-check:checked::after {
-  content: ""; width: 10px; height: 5px;
-  border-left: 2px solid var(--accent-fg); border-bottom: 2px solid var(--accent-fg);
-  transform: translateY(-1px) rotate(-45deg);
-}
 .todo-text { flex: 1; min-width: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; cursor: pointer; }
 .todo-row.done .todo-text { color: var(--muted); text-decoration: line-through; }
 .todo-del {
@@ -584,57 +638,170 @@ kbd {
 .hints span { display: inline-flex; align-items: center; gap: 6px; }
 
 .sheet {
-  width: min(620px, calc(100vw - 28px));
-  max-height: min(760px, calc(100dvh - 28px));
+  width: min(400px, calc(100vw - 28px));
   padding: 0; border: 1px solid var(--border); border-radius: 18px;
   background: var(--bg-soft); color: var(--text);
   box-shadow: 0 28px 80px var(--shadow), 0 2px 8px var(--shadow);
   overflow: hidden;
 }
-.sheet::backdrop { background: rgba(10, 9, 8, 0.55); backdrop-filter: blur(5px); }
-.sheet[open] { animation: pop 0.18s ease-out both; }
-@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.985); } }
-.sheet-inner { display: flex; flex-direction: column; max-height: inherit; }
-.sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 22px 14px 26px; }
-.sheet-head h2 { margin: 0 0 4px; font-size: 20px; font-weight: 700; letter-spacing: -0.025em; }
-.sheet-head p { margin: 0; font-size: 13px; color: var(--muted); }
-.sheet-body { display: flex; flex-direction: column; gap: 20px; padding: 10px 26px 22px; overflow-y: auto; }
+.sheet::backdrop { background: rgba(10, 9, 8, 0.55); backdrop-filter: blur(6px); animation: backdrop-in 0.24s ease both; }
+.sheet[open] { animation: pop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+@keyframes backdrop-in { from { opacity: 0; } }
 .field { display: flex; flex-direction: column; gap: 9px; }
 .label { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 650; letter-spacing: 0.01em; color: var(--text); }
 .label-note { font-weight: 450; color: var(--faint); font-size: 12px; }
-.themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.theme-card {
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 8px 8px 9px;
-  border: 1px solid var(--border); border-radius: 11px;
-  background: transparent; color: var(--muted);
-  font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left;
-  transition: border-color 0.15s, box-shadow 0.15s, color 0.15s;
-}
-.theme-card:hover { border-color: color-mix(in srgb, var(--text) 28%, var(--border)); }
-.theme-card.selected { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
-.swatch { display: grid; grid-template-columns: 32% 1fr; grid-template-rows: 1fr 1fr; gap: 4px; height: 46px; padding: 6px; border-radius: 7px; border: 1px solid rgba(128, 128, 128, 0.22); }
-.swatch i { display: block; border-radius: 3px; }
-.swatch .s1 { grid-row: 1 / 3; }
-.sw-dark { background: #191817; } .sw-dark .s1 { background: #252321; } .sw-dark .s2 { background: #ece9e3; } .sw-dark .s3 { background: #3d3934; }
-.sw-light { background: #ffffff; } .sw-light .s1 { background: #f1eee9; } .sw-light .s2 { background: #2d2a26; } .sw-light .s3 { background: #d8d3cb; }
-.sw-paper { background: #f6efe1; } .sw-paper .s1 { background: #e9dec9; } .sw-paper .s2 { background: #3b2f21; } .sw-paper .s3 { background: #cdbb9f; }
 
-.accents { display: flex; flex-wrap: wrap; align-items: center; gap: 11px; padding: 3px 2px; }
+/* ---------------------------------------------------------------- theme page */
+.theme-page {
+  width: 100vw; height: 100vh; height: 100dvh;
+  max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: var(--bg); color: var(--text);
+  overflow: hidden;
+}
+.theme-page::backdrop { background: rgba(0, 0, 0, 0.35); }
+.theme-page[open] { display: flex; flex-direction: column; animation: page-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes page-in { from { opacity: 0; transform: translateY(14px) scale(0.985); } }
+.theme-page-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; width: 100%; }
+.theme-page-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 20px clamp(20px, 4vw, 48px) 18px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-soft) 72%, transparent);
+  backdrop-filter: blur(12px);
+}
+.theme-page-title { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.theme-page-badge {
+  width: 44px; height: 44px; flex: none; border-radius: 13px;
+  background: color-mix(in srgb, var(--accent) 17%, transparent); color: var(--accent);
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background 0.25s ease, color 0.25s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.theme-page[open] .theme-page-badge { animation: badge-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes badge-in { from { transform: scale(0.7) rotate(-12deg); opacity: 0; } }
+.theme-page-head h2 { margin: 0 0 3px; font-size: 21px; font-weight: 700; letter-spacing: -0.025em; }
+.theme-page-head p { margin: 0; font-size: 13px; color: var(--muted); }
+.theme-page-head-actions { display: flex; align-items: center; gap: 10px; flex: none; }
+.theme-now {
+  display: inline-flex; align-items: center; gap: 7px;
+  max-width: 220px; padding: 5px 11px; border-radius: 99px;
+  background: var(--hover); color: var(--muted);
+  font-size: 12.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.theme-now::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--accent); }
+.theme-page-body { flex: 1; min-height: 0; overflow-y: auto; padding: 30px clamp(20px, 4vw, 48px) 52px; }
+.theme-page-inner { width: min(1080px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 38px; }
+.tp-section { display: flex; flex-direction: column; gap: 15px; }
+.tp-section-head h3 { margin: 0 0 4px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+.tp-section-head p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.tp-group-label {
+  display: flex; align-items: center; gap: 8px; margin: 8px 2px 9px;
+  font-size: 11.5px; font-weight: 650; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint);
+}
+.tp-kind-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.tp-kind-dot[data-kind="light"] { background: transparent; border: 2px solid var(--muted); }
+
+.themes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 12px; }
+.theme-card {
+  position: relative; display: flex; flex-direction: column; gap: 9px;
+  padding: 8px 8px 9px;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--bg-soft); color: var(--text);
+  text-align: left; cursor: pointer;
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.2s ease, box-shadow 0.26s ease, background 0.2s ease;
+  animation: card-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 16ms);
+}
+@keyframes card-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+.theme-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--text) 26%, var(--border)); box-shadow: 0 14px 30px -16px var(--shadow); }
+.theme-card:active { transform: translateY(-1px) scale(0.985); }
+.theme-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 34%, transparent), 0 14px 30px -18px var(--shadow);
+}
+.theme-preview {
+  display: grid; grid-template-columns: 34% 1fr; height: 86px; overflow: hidden;
+  border-radius: 9px; background: var(--pv-bg); border: 1px solid var(--pv-border);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.theme-card:hover .theme-preview { transform: scale(1.015); }
+.tp-side { display: flex; flex-direction: column; gap: 6px; padding: 9px 7px; background: var(--pv-panel); border-right: 1px solid var(--pv-border); }
+.tp-logo { display: block; width: 13px; height: 13px; border-radius: 4px; background: var(--pv-accent); }
+.tp-side .tp-line, .tp-main .tp-line { display: block; height: 4px; border-radius: 99px; background: var(--pv-muted); opacity: 0.55; }
+.tp-line.w90 { width: 90%; } .tp-line.w75 { width: 75%; } .tp-line.w70 { width: 70%; } .tp-line.w60 { width: 60%; } .tp-line.w55 { width: 55%; } .tp-line.w45 { width: 45%; }
+.tp-pill { display: block; margin-top: auto; height: 11px; border-radius: 4px; background: var(--pv-accent); opacity: 0.92; }
+.tp-main { display: flex; flex-direction: column; gap: 6px; padding: 9px 9px 10px; }
+.tp-dotrow { display: flex; gap: 4px; margin-bottom: 1px; }
+.tp-dotrow b { width: 5px; height: 5px; border-radius: 50%; background: var(--pv-muted); opacity: 0.5; }
+.tp-dotrow b:first-child { background: var(--pv-accent); opacity: 1; }
+.tp-heading { display: block; width: 64%; height: 7px; margin-bottom: 1px; border-radius: 99px; background: var(--pv-text); opacity: 0.86; }
+.theme-card-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 3px 1px; }
+.theme-card-name { font-size: 13px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.theme-card-kind { flex: none; font-size: 10px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+.theme-card-check {
+  position: absolute; top: 4px; right: 4px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-fg);
+  display: inline-flex; align-items: center; justify-content: center;
+  opacity: 0; transform: scale(0.5) rotate(-20deg);
+  transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+.theme-card-check svg { width: 12px; height: 12px; }
+.theme-card.selected .theme-card-check { opacity: 1; transform: scale(1) rotate(0deg); }
+
+.font-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(238px, 1fr)); gap: 12px; }
+.font-card {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 15px 12px;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--bg-soft); color: var(--text); text-align: left; cursor: pointer;
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.2s ease, box-shadow 0.26s ease, background 0.22s ease;
+}
+.font-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--text) 26%, var(--border)); box-shadow: 0 14px 30px -18px var(--shadow); }
+.font-card:active { transform: translateY(-1px) scale(0.985); }
+.font-card.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg-soft));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.font-preview { display: block; min-height: 30px; font-size: 19px; line-height: 1.4; color: var(--text); letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.font-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.font-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.font-name { font-size: 13px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.font-note { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.font-badge { flex: none; padding: 2px 7px; border-radius: 99px; background: var(--hover); color: var(--faint); font-size: 9.5px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
+.font-card.selected .font-badge { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text); }
+
+.tp-prefs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 22px; align-items: start; }
+.tp-css { margin-top: 2px; }
+.theme-page-foot {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 13px clamp(20px, 4vw, 48px);
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 45%, var(--bg-soft));
+}
+.tp-foot-note { padding-right: 6px; font-size: 12px; color: var(--faint); }
+
+.accents { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 3px 2px; }
 .dot {
-  width: 25px; height: 25px; padding: 0; border: 0; border-radius: 50%;
+  width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
   background: var(--dot); cursor: pointer;
   outline: 1px solid color-mix(in srgb, var(--text) 22%, transparent); outline-offset: 1px;
-  transition: transform 0.12s, outline-color 0.12s;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), outline-color 0.18s ease;
 }
-.dot:hover { transform: scale(1.12); }
+.dot:hover { transform: scale(1.14); }
+.dot:active { transform: scale(0.96); }
 .dot.selected { outline: 2px solid var(--text); outline-offset: 3px; }
 .pick {
-  width: 30px; height: 30px; margin-left: 4px;
+  width: 31px; height: 31px; margin-left: 4px;
   border-radius: 50%; border: 1px dashed color-mix(in srgb, var(--text) 35%, transparent);
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; overflow: hidden;
+  transition: border-color 0.18s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+.pick:hover { transform: scale(1.08); }
 .pick input { width: 38px; height: 38px; padding: 0; border: 0; background: none; cursor: pointer; }
 .pick input::-webkit-color-swatch-wrapper { padding: 0; }
 .pick input::-webkit-color-swatch { border: 0; border-radius: 50%; }
@@ -644,46 +811,44 @@ kbd {
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
-  height: 32px; padding: 0 11px; border-radius: 8px;
+  height: 33px; padding: 0 12px; border-radius: 9px;
   border: 1px solid var(--border); background: transparent; color: var(--muted);
   font-size: 12.5px; font-weight: 600; cursor: pointer;
-  transition: border-color 0.15s, background 0.15s, color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease, box-shadow 0.2s ease, transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.chip:hover { border-color: color-mix(in srgb, var(--text) 28%, var(--border)); color: var(--text); }
+.chip:hover { border-color: color-mix(in srgb, var(--text) 28%, var(--border)); color: var(--text); transform: translateY(-1px); }
+.chip:active { transform: translateY(1px) scale(0.98); }
 .chip.selected {
   border-color: var(--accent); color: var(--text);
   background: color-mix(in srgb, var(--accent) 13%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
 }
-.chip[data-font="libron"] { font-family: var(--font-libron); font-weight: 400; }
-.chip[data-font="serif"] { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif; }
-.chip[data-font="mono"] { font-family: var(--font-mono); }
 .range { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); cursor: pointer; background: transparent; }
 .css {
-  width: 100%; height: 118px; padding: 11px 12px;
+  width: 100%; height: 122px; padding: 11px 12px;
   border: 1px solid var(--border); border-radius: 10px;
   background: var(--bg); color: var(--text);
   font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6;
   resize: vertical; outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.22s ease;
 }
 .css:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
 .hint { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
 .hint code { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 4px; border-radius: 4px; background: var(--hover); color: var(--text); }
-.sheet-foot { display: flex; align-items: center; gap: 8px; padding: 14px 22px 16px 26px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 45%, var(--bg-soft)); }
 .spacer { flex: 1; }
 .btn {
   height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid transparent;
   font-size: 13.5px; font-weight: 600; cursor: pointer;
-  transition: background 0.15s, filter 0.15s, transform 0.1s;
+  transition: background 0.2s ease, filter 0.2s ease, transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease;
 }
-.btn:active { transform: translateY(1px); }
+.btn:active { transform: translateY(1px) scale(0.985); }
 .btn.ghost { background: transparent; color: var(--muted); }
 .btn.ghost:hover { background: var(--hover); color: var(--text); }
-.btn.primary { background: var(--accent); color: var(--accent-fg); padding: 0 16px; }
-.btn.primary:hover { filter: brightness(1.06); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); padding: 0 16px; box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--accent) 75%, transparent); }
+.btn.primary:hover { filter: brightness(1.06); transform: translateY(-1px); }
 .btn.danger-solid { background: #e5484d; color: #fff; padding: 0 16px; }
 .btn.danger-solid:hover { filter: brightness(1.08); }
-.btn:disabled { opacity: 0.55; cursor: default; }
+.btn:disabled { opacity: 0.55; cursor: default; transform: none; }
 
 .confirm-sheet { width: min(400px, calc(100vw - 28px)); }
 .confirm-inner { display: flex; flex-direction: column; align-items: center; padding: 26px 26px 22px; text-align: center; }
@@ -734,17 +899,69 @@ kbd {
   .title { font-size: 32px; }
   .empty { padding: 28px 20px; }
   .hints { display: none; }
-  .themes { gap: 8px; }
   .pick { margin-left: 0; }
-  .sheet-head { padding: 20px 18px 10px 20px; }
-  .sheet-body { padding: 8px 20px 20px; }
-  .sheet-foot { padding: 12px 16px 14px 20px; }
+  .theme-page-head { padding: 14px 16px 12px; gap: 10px; }
+  .theme-page-head p { display: none; }
+  .theme-page-badge { width: 38px; height: 38px; border-radius: 11px; }
+  .theme-page-head h2 { font-size: 18px; }
+  .theme-now { display: none; }
+  .theme-page-body { padding: 20px 16px 36px; }
+  .theme-page-inner { gap: 28px; }
+  .themes-grid { grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 10px; }
+  .font-grid { grid-template-columns: 1fr; }
+  .tp-prefs { grid-template-columns: 1fr; gap: 18px; }
+  .theme-page-foot { padding: 11px 14px; flex-wrap: wrap; }
+  .tp-foot-note { display: none; }
   .toasts { bottom: 16px; }
 }
 @media (max-width: 560px) {
   .field-row { grid-template-columns: 1fr; gap: 20px; }
+  #reset-settings { padding: 0 8px; }
 }
 .new-btn:disabled { opacity: 0.6; cursor: default; }
+/* ---------------------------------------------------------------- smoother motion */
+html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
+  transition: background-color 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.36s ease, outline-color 0.36s ease, fill 0.36s ease, stroke 0.36s ease !important;
+}
+.editor:not([hidden]), .todos-view:not([hidden]), .empty:not([hidden]) { animation: view-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes view-in { from { opacity: 0; transform: translateY(10px); } }
+.doc, .todos-view, .theme-page-body { scroll-behavior: smooth; }
+.new-btn { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.2s ease, box-shadow 0.22s ease; }
+.new-btn:hover { filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 8px 22px -10px color-mix(in srgb, var(--accent) 75%, transparent); }
+.new-btn:active { transform: translateY(1px) scale(0.992); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08); }
+.icon-btn { transition: background 0.18s ease, color 0.18s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.icon-btn:hover { transform: translateY(-1px); }
+.icon-btn:active { transform: scale(0.92); }
+.mode-tab { transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.mode-tab:active { transform: scale(0.97); }
+.search { transition: border-color 0.2s ease, box-shadow 0.24s ease, background 0.22s ease, transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.search:focus-within { transform: translateY(-1px); }
+.note-item { transition: background 0.18s ease, transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.18s ease; }
+.note-item:hover { transform: translateX(2px); }
+.note-item:active { transform: scale(0.985); }
+.note-item.active::before { animation: bar-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes bar-in { from { transform: scaleY(0.3); opacity: 0; } }
+.todo-row { transition: border-color 0.2s ease, opacity 0.25s ease, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s ease; }
+.todo-row:hover { transform: translateY(-1px); }
+.todo-check { transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.todo-check:hover { transform: scale(1.08); }
+.todo-check:active { transform: scale(0.9); }
+.todo-check::after {
+  content: ""; width: 10px; height: 5px;
+  border-left: 2px solid var(--accent-fg); border-bottom: 2px solid var(--accent-fg);
+  transform: translateY(-1px) rotate(-45deg) scale(0.35); opacity: 0;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.14s ease;
+}
+.todo-check:checked::after { transform: translateY(-1px) rotate(-45deg) scale(1); opacity: 1; }
+.todo-progress i { transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.todo-del { transition: background 0.18s ease, color 0.18s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.todo-del:hover { transform: scale(1.08); }
+.todo-del:active { transform: scale(0.9); }
+.todo-text { transition: color 0.22s ease; }
+.btn:hover { transform: translateY(-1px); }
+.toast { animation: toast-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.toast.out { animation: toast-out 0.2s ease-in both; }
+.empty-inner { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
@@ -754,17 +971,56 @@ kbd {
 const APP_JS: str = r##"(() => {
   'use strict';
 
-  const THEMES = ['dark', 'light', 'paper'];
-  const THEME_LABELS = { dark: 'Dark', light: 'Light', paper: 'Paper' };
-  const FONTS = ['libron', 'sans', 'serif', 'mono'];
+  // Theme gallery: every theme carries its own palette plus a signature accent. Keep these ids in
+  // sync with `valid_theme` in store.blood and the palette switch in desktop/desktop.blood.
+  const THEMES = [
+    { id: 'dark', label: 'Buarlski Dark', kind: 'dark', accent: '#e07a5f',
+      colors: { bg: '#191817', bgSoft: '#201f1d', panel: '#201f1d', panel2: '#2a2825', text: '#ece9e3', muted: '#9c968c', faint: '#726d65', border: '#312e2a', hover: 'rgba(255, 255, 255, 0.06)', shadow: 'rgba(0, 0, 0, 0.45)' } },
+    { id: 'tokyo-night', label: 'Tokyo Night', kind: 'dark', accent: '#7aa2f7',
+      colors: { bg: '#1a1b26', bgSoft: '#1f2335', panel: '#16161e', panel2: '#24283b', text: '#c0caf5', muted: '#9aa5ce', faint: '#565f89', border: '#2f3549', hover: 'rgba(122, 162, 247, 0.09)', shadow: 'rgba(0, 0, 0, 0.5)' } },
+    { id: 'catppuccin-mocha', label: 'Catppuccin Mocha', kind: 'dark', accent: '#cba6f7',
+      colors: { bg: '#1e1e2e', bgSoft: '#181825', panel: '#181825', panel2: '#313244', text: '#cdd6f4', muted: '#a6adc8', faint: '#6c7086', border: '#313244', hover: 'rgba(203, 166, 247, 0.08)', shadow: 'rgba(0, 0, 0, 0.45)' } },
+    { id: 'nord', label: 'Nord', kind: 'dark', accent: '#88c0d0',
+      colors: { bg: '#2e3440', bgSoft: '#333a46', panel: '#292e39', panel2: '#3b4252', text: '#eceff4', muted: '#9aa5b8', faint: '#616e88', border: '#3f495c', hover: 'rgba(136, 192, 208, 0.09)', shadow: 'rgba(0, 0, 0, 0.4)' } },
+    { id: 'dracula', label: 'Dracula', kind: 'dark', accent: '#bd93f9',
+      colors: { bg: '#282a36', bgSoft: '#21222c', panel: '#21222c', panel2: '#343746', text: '#f8f8f2', muted: '#a6a8c0', faint: '#6272a4', border: '#3c3f52', hover: 'rgba(189, 147, 249, 0.09)', shadow: 'rgba(0, 0, 0, 0.45)' } },
+    { id: 'gruvbox', label: 'Gruvbox Dark', kind: 'dark', accent: '#fabd2f',
+      colors: { bg: '#282828', bgSoft: '#32302f', panel: '#1d2021', panel2: '#3c3836', text: '#ebdbb2', muted: '#bdae93', faint: '#928374', border: '#504945', hover: 'rgba(250, 189, 47, 0.08)', shadow: 'rgba(0, 0, 0, 0.45)' } },
+    { id: 'everforest', label: 'Everforest', kind: 'dark', accent: '#a7c080',
+      colors: { bg: '#272e33', bgSoft: '#232a2e', panel: '#232a2e', panel2: '#2e383c', text: '#d3c6aa', muted: '#9da9a0', faint: '#7a8478', border: '#3d484d', hover: 'rgba(167, 192, 128, 0.08)', shadow: 'rgba(0, 0, 0, 0.4)' } },
+    { id: 'rose-pine', label: 'Rosé Pine', kind: 'dark', accent: '#ebbcba',
+      colors: { bg: '#191724', bgSoft: '#1f1d2e', panel: '#1f1d2e', panel2: '#26233a', text: '#e0def4', muted: '#908caa', faint: '#6e6a86', border: '#403d52', hover: 'rgba(196, 167, 231, 0.08)', shadow: 'rgba(0, 0, 0, 0.5)' } },
+    { id: 'light', label: 'Buarlski Light', kind: 'light', accent: '#e07a5f',
+      colors: { bg: '#ffffff', bgSoft: '#fbfaf8', panel: '#f4f2ee', panel2: '#eae7e1', text: '#292723', muted: '#7a756c', faint: '#a8a299', border: '#e5e1da', hover: 'rgba(40, 35, 28, 0.055)', shadow: 'rgba(35, 28, 20, 0.16)' } },
+    { id: 'paper', label: 'Paper', kind: 'light', accent: '#b5835a',
+      colors: { bg: '#f6efe1', bgSoft: '#f3ebdb', panel: '#ece2ce', panel2: '#e2d6bf', text: '#3b2f21', muted: '#82705b', faint: '#a5937b', border: '#dbceb6', hover: 'rgba(80, 55, 20, 0.065)', shadow: 'rgba(60, 40, 10, 0.16)' } },
+    { id: 'cappuccino', label: 'Cappuccino', kind: 'light', accent: '#c08552',
+      colors: { bg: '#f6eee3', bgSoft: '#fbf6ee', panel: '#efe3d2', panel2: '#e7d7c1', text: '#3d2c21', muted: '#806a58', faint: '#b09b86', border: '#e0cdb6', hover: 'rgba(96, 64, 32, 0.06)', shadow: 'rgba(70, 45, 20, 0.16)' } },
+    { id: 'rose-pine-dawn', label: 'Rosé Pine Dawn', kind: 'light', accent: '#907aa9',
+      colors: { bg: '#faf4ed', bgSoft: '#fffaf3', panel: '#f2e9e1', panel2: '#e9dfd6', text: '#575279', muted: '#797593', faint: '#9893a5', border: '#dfdad9', hover: 'rgba(87, 82, 121, 0.06)', shadow: 'rgba(87, 82, 121, 0.15)' } },
+    { id: 'solarized-light', label: 'Solarized Light', kind: 'light', accent: '#268bd2',
+      colors: { bg: '#fdf6e3', bgSoft: '#fbf3df', panel: '#eee8d5', panel2: '#e4ddc8', text: '#586e75', muted: '#7d9198', faint: '#93a1a1', border: '#e0d8c3', hover: 'rgba(38, 139, 210, 0.07)', shadow: 'rgba(60, 50, 20, 0.15)' } }
+  ];
+  const THEME_BY_ID = {};
+  for (const theme of THEMES) THEME_BY_ID[theme.id] = theme;
+  const THEME_ALIASES = { capuccino: 'cappuccino' };
+
+  // Note fonts: the first five are bundled WOFF2 files served from /fonts/; the rest are system stacks.
+  const FONTS = [
+    { id: 'libron', label: 'Libron', note: 'Bookish reading serif', badge: 'Bundled', size: '20px', sample: 'Thoughts, kept close', stack: '"Libron", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif' },
+    { id: 'departure', label: 'Departure Mono', note: 'Crisp pixel monospace', badge: 'Bundled', size: '17px', sample: 'Pixel-perfect notes', stack: '"Departure Mono", "JetBrains Mono", ui-monospace, monospace' },
+    { id: 'jetbrains', label: 'JetBrains Mono', note: 'Coding monospace, tall x-height', badge: 'Bundled', size: '15.5px', sample: 'Lists, plans, code', stack: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
+    { id: 'fraunces', label: 'Fraunces', note: 'Soft display serif, variable', badge: 'Bundled', size: '19px', sample: 'Soft serifs, bold ideas', stack: '"Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif' },
+    { id: 'atkinson', label: 'Atkinson Hyperlegible', note: 'High-contrast, easy to read', badge: 'Bundled', size: '18.5px', sample: 'Easy on the eyes', stack: '"Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif' },
+    { id: 'sans', label: 'System Sans', note: 'Your desktop interface font', badge: 'System', size: '19px', sample: 'Clean and familiar', stack: 'var(--font-ui)' },
+    { id: 'serif', label: 'System Serif', note: 'Classic serif from your OS', badge: 'System', size: '19px', sample: 'Timeless and readable', stack: '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif' },
+    { id: 'mono', label: 'System Mono', note: 'Monospace from your OS', badge: 'System', size: '16px', sample: 'Fixed width, focused', stack: 'var(--font-mono)' }
+  ];
+  const FONT_BY_ID = {};
+  const FONT_STACKS = {};
+  for (const font of FONTS) { FONT_BY_ID[font.id] = font; FONT_STACKS[font.id] = font.stack; }
   const SPACINGS = ['compact', 'normal', 'relaxed'];
   const WIDTHS = ['narrow', 'medium', 'wide'];
-  const FONT_STACKS = {
-    libron: 'var(--font-libron)',
-    sans: 'var(--font-ui)',
-    serif: '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif',
-    mono: 'var(--font-mono)'
-  };
   const LINE_HEIGHTS = { compact: '1.5', normal: '1.75', relaxed: '2' };
   const DOC_WIDTHS = { narrow: '620px', medium: '800px', wide: '1040px' };
   const MIN_NOTE_SIZE = 13;
@@ -823,6 +1079,9 @@ const APP_JS: str = r##"(() => {
     settingsBtn: $('settings-btn'),
     settings: $('settings'),
     themes: $('themes'),
+    themesDark: $('themes-dark'),
+    themesLight: $('themes-light'),
+    themeNow: $('theme-now'),
     accents: $('accents'),
     accentInput: $('accent'),
     fonts: $('fonts'),
@@ -859,8 +1118,6 @@ const APP_JS: str = r##"(() => {
     navSeq: 0,
     settingsDraft: null,
     settingsSaving: false,
-    themeChoice: 'dark',
-    themeSaving: false,
     configWriter: Promise.resolve(),
     loading: false,
     creating: false,
@@ -932,12 +1189,17 @@ const APP_JS: str = r##"(() => {
     return Math.min(MAX_NOTE_SIZE, Math.max(MIN_NOTE_SIZE, n));
   }
 
+  function resolveThemeId(value) {
+    const id = typeof value === 'string' ? (THEME_ALIASES[value] || value) : '';
+    return THEME_BY_ID[id] ? id : 'dark';
+  }
+
   function normalizeConfig(raw) {
     const c = raw && typeof raw === 'object' ? raw : {};
     return {
-      theme: THEMES.includes(c.theme) ? c.theme : 'dark',
+      theme: resolveThemeId(c.theme),
       accent: normalizeAccent(c.accent),
-      font: FONTS.includes(c.font) ? c.font : 'libron',
+      font: FONT_BY_ID[c.font] ? c.font : 'libron',
       note_size: normalizeNoteSize(c.note_size),
       spacing: SPACINGS.includes(c.spacing) ? c.spacing : 'normal',
       width: WIDTHS.includes(c.width) ? c.width : 'medium',
@@ -968,11 +1230,29 @@ const APP_JS: str = r##"(() => {
     return lum > 0.2 ? '#1c1917' : '#ffffff';
   }
 
+  let themeFadeTimer = 0;
+  let lastPaintKey = '';
+
   function applyConfig(config) {
     const c = normalizeConfig(config);
-    document.documentElement.dataset.theme = c.theme;
+    const theme = THEME_BY_ID[c.theme] || THEME_BY_ID.dark;
+    const col = theme.colors;
+    const root = document.documentElement;
+    root.dataset.theme = c.theme;
+    root.dataset.themeKind = theme.kind;
+    root.style.colorScheme = theme.kind;
     if (els.themeVars) {
       els.themeVars.textContent = ':root {'
+        + ' --bg: ' + col.bg + ';'
+        + ' --bg-soft: ' + col.bgSoft + ';'
+        + ' --panel: ' + col.panel + ';'
+        + ' --panel-2: ' + col.panel2 + ';'
+        + ' --text: ' + col.text + ';'
+        + ' --muted: ' + col.muted + ';'
+        + ' --faint: ' + col.faint + ';'
+        + ' --border: ' + col.border + ';'
+        + ' --hover: ' + col.hover + ';'
+        + ' --shadow: ' + col.shadow + ';'
         + ' --accent: ' + c.accent + ';'
         + ' --accent-fg: ' + accentForeground(c.accent) + ';'
         + ' --font-note: ' + FONT_STACKS[c.font] + ';'
@@ -982,6 +1262,14 @@ const APP_JS: str = r##"(() => {
         + ' }';
     }
     if (els.customStyle) els.customStyle.textContent = c.custom_css;
+    // Cross-fade colours when the theme or accent changes (not on first paint or plain typing).
+    const paintKey = c.theme + '|' + c.accent;
+    if (lastPaintKey && lastPaintKey !== paintKey) {
+      root.classList.add('theme-fade');
+      clearTimeout(themeFadeTimer);
+      themeFadeTimer = setTimeout(() => root.classList.remove('theme-fade'), 440);
+    }
+    lastPaintKey = paintKey;
   }
 
   async function api(path, options = {}) {
@@ -1807,80 +2095,121 @@ const APP_JS: str = r##"(() => {
   const ICON_X = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   const ICONS = {
     moon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5Z"/></svg>',
-    sun: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
-    paper: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>'
+    sun: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
   };
 
-  function updateThemeButton(theme = state.themeChoice) {
-    const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
-    const icon = theme === 'light' ? ICONS.sun : theme === 'paper' ? ICONS.paper : ICONS.moon;
-    els.themeBtn.innerHTML = icon;
-    els.themeBtn.title = 'Theme: ' + THEME_LABELS[theme] + ' (switch to ' + THEME_LABELS[next] + ')';
+  function updateThemeButton() {
+    const theme = THEME_BY_ID[state.config.theme] || THEME_BY_ID.dark;
+    els.themeBtn.innerHTML = theme.kind === 'light' ? ICONS.sun : ICONS.moon;
+    els.themeBtn.title = 'Themes & fonts — ' + theme.label;
     els.themeBtn.setAttribute('aria-label', els.themeBtn.title);
   }
 
-  // The settings dialog previews its draft; everywhere else the chosen theme wins.
+  // The theme page previews its draft; everywhere else the saved config wins.
   function applyEffectiveConfig() {
     if (els.settings.open && state.settingsDraft) applyConfig(state.settingsDraft);
-    else applyConfig({ ...state.config, theme: state.themeChoice });
+    else applyConfig(state.config);
   }
 
-  /// All config writes go through one queue so rapid clicks and settings saves can't race.
+  /// All config writes go through one queue so rapid saves can't race with each other.
   function queueConfigWrite(payload) {
     const run = state.configWriter.then(() => api('/api/config', { method: 'PUT', body: payload }));
     state.configWriter = run.then(() => {}, () => {});
     return run;
   }
 
-  function cycleTheme() {
-    if (!state.loaded) return;
-    const next = THEMES[(THEMES.indexOf(state.themeChoice) + 1) % THEMES.length];
-    state.themeChoice = next;
-    applyEffectiveConfig();
-    updateThemeButton();
-    if (!state.themeSaving) void persistTheme();
+  function buildThemeGallery() {
+    const makeCard = (theme, index) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'theme-card';
+      btn.dataset.theme = theme.id;
+      btn.style.setProperty('--i', String(index));
+      btn.style.setProperty('--pv-bg', theme.colors.bg);
+      btn.style.setProperty('--pv-panel', theme.colors.panel);
+      btn.style.setProperty('--pv-panel2', theme.colors.panel2);
+      btn.style.setProperty('--pv-text', theme.colors.text);
+      btn.style.setProperty('--pv-muted', theme.colors.muted);
+      btn.style.setProperty('--pv-border', theme.colors.border);
+      btn.style.setProperty('--pv-accent', theme.accent);
+      btn.setAttribute('aria-pressed', 'false');
+
+      const preview = document.createElement('span');
+      preview.className = 'theme-preview';
+      preview.setAttribute('aria-hidden', 'true');
+      preview.innerHTML = '<span class="tp-side"><i class="tp-logo"></i><i class="tp-line w70"></i><i class="tp-line w55"></i><i class="tp-pill"></i></span>'
+        + '<span class="tp-main"><i class="tp-dotrow"><b></b><b></b></i><i class="tp-heading"></i><i class="tp-line w90"></i><i class="tp-line w75"></i><i class="tp-line w60"></i></span>';
+
+      const meta = document.createElement('span');
+      meta.className = 'theme-card-meta';
+      const name = document.createElement('span');
+      name.className = 'theme-card-name';
+      name.textContent = theme.label;
+      const kind = document.createElement('span');
+      kind.className = 'theme-card-kind';
+      kind.textContent = theme.kind === 'light' ? 'Light' : 'Dark';
+      meta.append(name, kind);
+
+      const check = document.createElement('span');
+      check.className = 'theme-card-check';
+      check.setAttribute('aria-hidden', 'true');
+      check.innerHTML = ICON_CHECK;
+
+      btn.append(preview, meta, check);
+      return btn;
+    };
+    els.themesDark.replaceChildren();
+    els.themesLight.replaceChildren();
+    let darkIndex = 0;
+    let lightIndex = 0;
+    for (const theme of THEMES) {
+      if (theme.kind === 'light') els.themesLight.appendChild(makeCard(theme, lightIndex++));
+      else els.themesDark.appendChild(makeCard(theme, darkIndex++));
+    }
   }
 
-  async function persistTheme() {
-    state.themeSaving = true;
-    try {
-      while (state.themeChoice !== state.config.theme) {
-        const wanted = state.themeChoice;
-        let saved;
-        try {
-          saved = await queueConfigWrite(configPayload({ ...state.config, theme: wanted }));
-        } catch (err) {
-          console.warn('buarlski: theme save failed', err);
-          if (state.themeChoice === wanted) {
-            state.themeChoice = state.config.theme;
-            applyEffectiveConfig();
-            updateThemeButton();
-            toast('Could not save the theme. Try again.', 'error');
-          }
-          continue;
-        }
-        state.config = normalizeConfig(saved);
-        if (state.themeChoice === wanted) {
-          state.themeChoice = state.config.theme;
-          applyEffectiveConfig();
-          updateThemeButton();
-          if (!(els.settings.open && state.settingsDraft)) {
-            toast('Theme: ' + THEME_LABELS[state.config.theme]);
-          }
-        }
-      }
-    } finally {
-      state.themeSaving = false;
+  function buildFontGallery() {
+    els.fonts.replaceChildren();
+    for (const font of FONTS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'font-card';
+      btn.dataset.font = font.id;
+      btn.setAttribute('aria-pressed', 'false');
+      const preview = document.createElement('span');
+      preview.className = 'font-preview';
+      preview.style.fontFamily = font.stack;
+      preview.style.fontSize = font.size;
+      preview.textContent = font.sample;
+      const meta = document.createElement('span');
+      meta.className = 'font-meta';
+      const top = document.createElement('span');
+      top.className = 'font-top';
+      const name = document.createElement('span');
+      name.className = 'font-name';
+      name.textContent = font.label;
+      const badge = document.createElement('span');
+      badge.className = 'font-badge';
+      badge.textContent = font.badge;
+      top.append(name, badge);
+      const note = document.createElement('span');
+      note.className = 'font-note';
+      note.textContent = font.note;
+      meta.append(top, note);
+      btn.append(preview, meta);
+      els.fonts.appendChild(btn);
     }
   }
 
   function syncSettingsUI() {
     const c = state.settingsDraft || state.config;
+    const theme = THEME_BY_ID[c.theme] || THEME_BY_ID.dark;
     els.themes.querySelectorAll('.theme-card').forEach((btn) => {
       const selected = btn.dataset.theme === c.theme;
       btn.classList.toggle('selected', selected);
       btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
     });
+    if (els.themeNow) els.themeNow.textContent = theme.label + (theme.kind === 'light' ? ' · light' : ' · dark');
     const accent = normalizeAccent(c.accent);
     let dotSelected = false;
     els.accents.querySelectorAll('.dot').forEach((dot) => {
@@ -1892,6 +2221,11 @@ const APP_JS: str = r##"(() => {
     els.accentInput.value = accent;
     const pick = els.accentInput.closest('.pick');
     if (pick) pick.classList.toggle('selected', !dotSelected);
+    els.fonts.querySelectorAll('.font-card').forEach((card) => {
+      const selected = card.dataset.font === c.font;
+      card.classList.toggle('selected', selected);
+      card.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    });
     const selectChips = (host, attr, value) => {
       host.querySelectorAll('.chip').forEach((chip) => {
         const selected = chip.dataset[attr] === value;
@@ -1899,7 +2233,6 @@ const APP_JS: str = r##"(() => {
         chip.setAttribute('aria-pressed', selected ? 'true' : 'false');
       });
     };
-    selectChips(els.fonts, 'font', c.font);
     selectChips(els.spacings, 'spacing', c.spacing);
     selectChips(els.widths, 'width', c.width);
     els.noteSize.value = String(c.note_size);
@@ -1915,15 +2248,17 @@ const APP_JS: str = r##"(() => {
   function openSettings() {
     if (!state.loaded || state.settingsSaving) return;
     if (els.settings.open) return;
-    state.settingsDraft = { ...state.config, theme: state.themeChoice };
+    state.settingsDraft = { ...state.config };
     syncSettingsUI();
     els.settings.showModal();
+    const body = els.settings.querySelector('.theme-page-body');
+    if (body) body.scrollTop = 0;
   }
 
   function cancelSettings() {
     if (state.settingsSaving) return;
     state.settingsDraft = null;
-    applyEffectiveConfig();
+    applyConfig(state.config);
     updateThemeButton();
     if (els.settings.open) els.settings.close();
   }
@@ -1939,12 +2274,11 @@ const APP_JS: str = r##"(() => {
     try {
       const saved = await queueConfigWrite(configPayload(draft));
       state.config = normalizeConfig(saved);
-      state.themeChoice = state.config.theme;
       state.settingsDraft = null;
       applyConfig(state.config);
       updateThemeButton();
       if (els.settings.open) els.settings.close();
-      toast('Customization saved');
+      toast('Theme saved');
     } catch (err) {
       console.warn('buarlski: config save failed', err);
       toast('Could not save your customization. Try again.', 'error');
@@ -1995,7 +2329,6 @@ const APP_JS: str = r##"(() => {
       state.notes = notes;
       state.todos = todos;
       state.config = normalizeConfig(data && data.config);
-      state.themeChoice = state.config.theme;
       state.loaded = true;
       applyConfig(state.config);
       updateThemeButton();
@@ -2075,7 +2408,7 @@ const APP_JS: str = r##"(() => {
       if (Number.isFinite(id)) void deleteTodo(id);
     });
     els.settingsBtn.addEventListener('click', openSettings);
-    els.themeBtn.addEventListener('click', cycleTheme);
+    els.themeBtn.addEventListener('click', openSettings);
     els.deleteBtn.addEventListener('click', openDeleteDialog);
 
     els.title.addEventListener('input', onEdit);
@@ -2175,7 +2508,7 @@ const APP_JS: str = r##"(() => {
       }
     });
 
-    // Settings dialog
+    // Theme page
     els.closeSettings.addEventListener('click', cancelSettings);
     els.cancelSettings.addEventListener('click', cancelSettings);
     els.resetSettings.addEventListener('click', resetSettings);
@@ -2188,13 +2521,16 @@ const APP_JS: str = r##"(() => {
       if (e.target === els.settings) cancelSettings();
     });
 
-    els.themes.querySelectorAll('.theme-card').forEach((card) => {
-      card.addEventListener('click', () => {
-        if (!state.settingsDraft || state.settingsSaving) return;
-        state.settingsDraft.theme = card.dataset.theme;
-        syncSettingsUI();
-        previewSettings();
-      });
+    els.themes.addEventListener('click', (e) => {
+      const card = e.target instanceof Element ? e.target.closest('.theme-card') : null;
+      if (!card || !els.themes.contains(card)) return;
+      if (!state.settingsDraft || state.settingsSaving) return;
+      const theme = THEME_BY_ID[card.dataset.theme];
+      if (!theme) return;
+      state.settingsDraft.theme = theme.id;
+      state.settingsDraft.accent = theme.accent;
+      syncSettingsUI();
+      previewSettings();
     });
     els.accents.querySelectorAll('.dot').forEach((dot) => {
       dot.addEventListener('click', () => {
@@ -2210,6 +2546,14 @@ const APP_JS: str = r##"(() => {
       syncSettingsUI();
       previewSettings();
     });
+    els.fonts.addEventListener('click', (e) => {
+      const card = e.target instanceof Element ? e.target.closest('.font-card') : null;
+      if (!card || !els.fonts.contains(card) || !FONT_BY_ID[card.dataset.font]) return;
+      if (!state.settingsDraft || state.settingsSaving) return;
+      state.settingsDraft.font = card.dataset.font;
+      syncSettingsUI();
+      previewSettings();
+    });
     const bindChips = (host, key, attr) => {
       host.querySelectorAll('.chip').forEach((chip) => {
         chip.addEventListener('click', () => {
@@ -2220,7 +2564,6 @@ const APP_JS: str = r##"(() => {
         });
       });
     };
-    bindChips(els.fonts, 'font', 'font');
     bindChips(els.spacings, 'spacing', 'spacing');
     bindChips(els.widths, 'width', 'width');
     els.noteSize.addEventListener('input', () => {
@@ -2297,6 +2640,8 @@ const APP_JS: str = r##"(() => {
   }
 
   function boot() {
+    buildThemeGallery();
+    buildFontGallery();
     applyConfig(state.config);
     updateShortcutLabels();
     updateThemeButton();

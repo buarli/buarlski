@@ -7,6 +7,13 @@ priv fn response_text(res: http.Response) -> str {
     }
 }
 
+priv fn response_bytes(res: http.Response) -> u64 {
+    match res.body {
+        http.Body.Bytes(bytes) => bytes.len(),
+        _ => 0u64,
+    }
+}
+
 test "serves the app shell and reports missing routes" {
     provide { std.sys.MemFs } {
         let state = std.sync.Shared.new_mutex<Data>(Data {})
@@ -50,6 +57,23 @@ test "serves the app shell and reports missing routes" {
             assert bold_italic.status == 200 && bold_italic.content_type == "font/woff2"
             let font_wrong_method: http.Response = http.call(.Post, "/fonts/libron-regular.woff2", "Content-Type: application/json", "{}")
             assert font_wrong_method.status == 405
+
+            // Extra bundled note fonts: Departure Mono, JetBrains Mono, Fraunces, Atkinson Hyperlegible.
+            let departure: http.Response = http.call(.Get, "/fonts/departure-mono-regular.woff2")
+            assert departure.status == 200 && departure.content_type == "font/woff2"
+            assert response_bytes(departure) == 22496u64
+            let jb_regular: http.Response = http.call(.Get, "/fonts/jetbrains-mono-regular.woff2")
+            assert jb_regular.status == 200 && response_bytes(jb_regular) == 21168u64
+            let jb_bold: http.Response = http.call(.Get, "/fonts/jetbrains-mono-bold.woff2")
+            assert jb_bold.status == 200 && response_bytes(jb_bold) == 21908u64
+            let fraunces: http.Response = http.call(.Get, "/fonts/fraunces-regular.woff2")
+            assert fraunces.status == 200 && response_bytes(fraunces) == 36444u64
+            let atkinson_regular: http.Response = http.call(.Get, "/fonts/atkinson-regular.woff2")
+            assert atkinson_regular.status == 200 && response_bytes(atkinson_regular) == 17208u64
+            let atkinson_bold: http.Response = http.call(.Get, "/fonts/atkinson-bold.woff2")
+            assert atkinson_bold.status == 200 && response_bytes(atkinson_bold) == 17524u64
+            let font_wrong_method2: http.Response = http.call(.Post, "/fonts/departure-mono-regular.woff2", "Content-Type: application/json", "{}")
+            assert font_wrong_method2.status == 405
         }
     }
 }
@@ -112,6 +136,18 @@ test "API creates, edits, reorders, deletes and persists notes and settings" {
             assert cfg.font == "serif" && cfg.note_size == 20u64
             assert cfg.spacing == "relaxed" && cfg.width == "wide"
             assert cfg.custom_css == "body { letter-spacing: 0.01em; }"
+
+            let gallery_res: http.Response = http.call(.Put, "/api/config", "Content-Type: application/json", r##"{"theme":"tokyo-night","accent":"#7aa2f7","font":"departure","note_size":18,"spacing":"normal","width":"medium","custom_css":""}"##)
+            assert gallery_res.status == 200
+            let gallery: Config = std.json.decode<Config>(response_text(gallery_res))?
+            assert gallery.theme == "tokyo-night" && gallery.font == "departure" && gallery.accent == "#7aa2f7"
+            let alias_res: http.Response = http.call(.Put, "/api/config", "Content-Type: application/json", r##"{"theme":"capuccino","accent":"#c08552","font":"fraunces"}"##)
+            assert alias_res.status == 200
+            let alias_cfg: Config = std.json.decode<Config>(response_text(alias_res))?
+            assert alias_cfg.theme == "cappuccino" && alias_cfg.font == "fraunces"
+            // Restore the config the remaining assertions expect.
+            let restore_res: http.Response = http.call(.Put, "/api/config", "Content-Type: application/json", r##"{"theme":"paper","accent":"#5b9bd5","font":"serif","note_size":20,"spacing":"relaxed","width":"wide","custom_css":"body { letter-spacing: 0.01em; }"}"##)
+            assert restore_res.status == 200
 
             let del_res: http.Response = http.call(.Delete, "/api/notes/2")
             assert del_res.status == 204 && http.Body.is_empty(del_res.body)

@@ -164,14 +164,46 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.data.todos.len() == 0u64, "clear on empty list is a no-op")
 
-    // --- Theme toggle and keyboard commands.
+    // --- Theme page: open from the sidebar footer, pick a theme, accent and font, then return.
     w.input_with(mut app, .Activate { id: sidebar.child("foot").child("theme") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
-    fails += check(app.light, "theme button switches to light")
-    fails += check(w.rect_of(main) is .Some(_), "light theme still lays out")
+    fails += check(app.mode == 2u64 && app.return_mode == 1u64, "Themes button opens the theme page and remembers To-dos")
+    let theme_scroll = main.child("theme-scroll")
+    let done_btn = main.child("theme-head").child("theme-done")
+    fails += check(w.a11y.node(done_btn) is .Some(_) && w.a11y.node(main.child("theme-head").child("title")) is .Some(_), "theme page draws its heading and Done button")
+    fails += check(w.rect_of(done_btn) is .Some(_) && w.rect_of(theme_scroll) is .Some(_), "theme page lays out its scroll area")
+    w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-0").child("theme-tokyo-night") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.config.theme == "tokyo-night" && app.data.config.accent == "#7aa2f7", "Tokyo Night card sets theme and signature accent")
+    let themed: ui.Theme = desktop_theme(app)
+    fails += check(themed.bg == accent_color("#1a1b26") && themed.surface == accent_color("#16161e") && themed.text == accent_color("#c0caf5") && themed.accent == accent_color("#7aa2f7"), "desktop palette follows Tokyo Night")
+    fails += check((buarlski.load_data(path) ?? buarlski.Data {}).config.theme == "tokyo-night", "theme choice persisted")
+    w.input_with(mut app, .Activate { id: theme_scroll.child("accent-row").child("accent-6") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.config.accent == "#4fb3a5" && desktop_theme(app).accent == accent_color("#4fb3a5"), "accent swatch overrides the accent")
+    w.input_with(mut app, .Activate { id: theme_scroll.child("font-row-0").child("font-1") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.config.font == "departure", "font chip selects Departure Mono")
+    let disk_theme: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
+    fails += check(disk_theme.config.theme == "tokyo-night" && disk_theme.config.accent == "#4fb3a5" && disk_theme.config.font == "departure", "theme, accent and font persisted together")
+    fails += check(disk_theme.notes.len() == 1u64 && disk_theme.config.note_size == 17u64 && disk_theme.config.spacing == "normal", "theme changes keep notes and other settings")
+    w.input_with(mut app, .Activate { id: done_btn }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.mode == 1u64 && w.a11y.node(todo_id) is .Some(_), "Done returns to To-dos with Tokyo Night applied")
+    // Row 5 holds ids 10 and 11: Cappuccino and Rosé Pine Dawn.
     w.input_with(mut app, .Activate { id: sidebar.child("foot").child("theme") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
-    fails += check(!app.light, "theme button switches back to dark")
+    w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-5").child("theme-cappuccino") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.config.theme == "cappuccino" && app.data.config.accent == "#c08552", "Cappuccino card sets the warm light theme")
+    fails += check(theme_is_light(app.data.config.theme) && desktop_theme(app).bg == accent_color("#f6eee3") && desktop_theme(app).text == accent_color("#3d2c21"), "desktop palette follows Cappuccino")
+    // Back to the original dark palette so later checks start from a known look.
+    w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-0").child("theme-dark") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.config.theme == "dark" && app.data.config.accent == "#e07a5f", "Buarlski Dark card restores the default palette")
+    w.input_with(mut app, .Activate { id: done_btn }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.mode == 1u64, "Done returns to the list again")
 
     w.input_with(mut app, .Key { key: ui.KeyIn.Char { ch: 115u32 }, mods: ui.Mods { ctrl: true } }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
@@ -204,7 +236,7 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let web1: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
     let _ = buarlski.create_note(mut web1, buarlski.NoteInput { title: "From web", body: "" })
     let web_todo: buarlski.Todo = buarlski.create_todo(mut web1, buarlski.TodoInput { text: "Web todo", done: false })
-    let _ = try { buarlski.save_data(path, web1)?; true } catch { _ => false }
+    let _ = try { buarlski.save_data(path, web1)?; true } catch { buarlski.StoreError.Unreadable | buarlski.StoreError.Unwritable => false }
     w.input_with(mut app, .Activate { id: todos_tab }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.mode == 1u64 && app.data.todos.len() == 1u64 && app.data.todos[0] == web_todo && app.data.notes.len() == 2u64 && app.data.notes[0].title == "From web", "desktop picks up an external web edit when switching lists")
@@ -223,7 +255,7 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let web2: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
     let _ = buarlski.create_note(mut web2, buarlski.NoteInput { title: "Second web note", body: "" })
     let _ = buarlski.edit_todo(mut web2, web_todo.id, buarlski.TodoInput { text: "Web todo", done: true })
-    let _ = try { buarlski.save_data(path, web2)?; true } catch { _ => false }
+    let _ = try { buarlski.save_data(path, web2)?; true } catch { buarlski.StoreError.Unreadable | buarlski.StoreError.Unwritable => false }
     w.input_with(mut app, .Activate { id: main.child("todos").child("row-12").child("check") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     let merged2: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}

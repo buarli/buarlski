@@ -149,6 +149,12 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
         b.add(http.Method.Put, "/api/todos/{id}", 13u32)?
         b.add(http.Method.Delete, "/api/todos/{id}", 14u32)?
         b.add(http.Method.Post, "/api/todos/clear", 15u32)?
+        b.add(http.Method.Get, "/fonts/departure-mono-regular.woff2", 16u32)?
+        b.add(http.Method.Get, "/fonts/jetbrains-mono-regular.woff2", 17u32)?
+        b.add(http.Method.Get, "/fonts/jetbrains-mono-bold.woff2", 18u32)?
+        b.add(http.Method.Get, "/fonts/fraunces-regular.woff2", 19u32)?
+        b.add(http.Method.Get, "/fonts/atkinson-regular.woff2", 20u32)?
+        b.add(http.Method.Get, "/fonts/atkinson-bold.woff2", 21u32)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -163,6 +169,12 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
             9u32 => font_response(LIBRON_BOLD_WOFF2_B64),
             10u32 => font_response(LIBRON_ITALIC_WOFF2_B64),
             11u32 => font_response(LIBRON_BOLD_ITALIC_WOFF2_B64),
+            16u32 => font_response(DEPARTURE_MONO_REGULAR_WOFF2_B64),
+            17u32 => font_response(JETBRAINS_MONO_REGULAR_WOFF2_B64),
+            18u32 => font_response(JETBRAINS_MONO_BOLD_WOFF2_B64),
+            19u32 => font_response(FRAUNCES_REGULAR_WOFF2_B64),
+            20u32 => font_response(ATKINSON_REGULAR_WOFF2_B64),
+            21u32 => font_response(ATKINSON_BOLD_WOFF2_B64),
             3u32 => {
                 let snapshot: Snapshot = std.sync.Shared.with_mutex<Data, Snapshot>(state, |mut data: Data| -> Snapshot {
                     if fresh_copy(store_path) is .Some(fresh) { data = fresh }

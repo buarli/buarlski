@@ -1,50 +1,69 @@
 # Bundled fonts
 
-buarlski embeds **Libron** so notes look the same everywhere without loading anything from the internet.
+buarlski embeds five note-font families so notes look the same everywhere without loading anything
+from the internet. Pick them on the **Themes & fonts** page in the app. Every bundled font is under
+the SIL Open Font License 1.1; the license texts live in [`licenses/`](licenses/).
 
-- Upstream: <https://github.com/nicoverbruggen/libron> (v0.33)
-- Author: Nico Verbruggen, with Readerly and Newsreader (The Newsreader Project Authors)
-- License: SIL Open Font License 1.1 — see [`OFL.txt`](OFL.txt)
+| Id | Family | Style | Upstream | License |
+| --- | --- | --- | --- | --- |
+| `libron` | **Libron** | reading serif, 4 styles | <https://github.com/nicoverbruggen/libron> v0.33 | [`OFL.txt`](OFL.txt) |
+| `departure` | **Departure Mono** | pixel monospace, regular | <https://departuremono.com> / <https://github.com/rektdeckard/departure-mono> v1.500 | [`licenses/DepartureMono-OFL.txt`](licenses/DepartureMono-OFL.txt) |
+| `jetbrains` | **JetBrains Mono** | coding monospace, regular + bold (Latin subset) | <https://github.com/JetBrains/JetBrainsMono> v2.304 | [`licenses/JetBrainsMono-OFL.txt`](licenses/JetBrainsMono-OFL.txt) |
+| `fraunces` | **Fraunces** | soft display serif, variable weight 100–900 | <https://github.com/undercasetype/Fraunces> | [`licenses/Fraunces-OFL.txt`](licenses/Fraunces-OFL.txt) |
+| `atkinson` | **Atkinson Hyperlegible** | high-contrast sans, regular + bold (Latin subset) | <https://www.brailleinstitute.org/freefont> | [`licenses/AtkinsonHyperlegible-OFL.txt`](licenses/AtkinsonHyperlegible-OFL.txt) |
+
+The web app also offers three system stacks: `sans`, `serif` and `mono`.
 
 ## Files
 
-| Weight | Style | Embedded constant (`fonts.blood`) | WOFF2 bytes |
-| --- | --- | --- | --- |
-| 400 | normal | `LIBRON_REGULAR_WOFF2_B64` | 63 032 |
-| 700 | normal | `LIBRON_BOLD_WOFF2_B64` | 63 688 |
-| 400 | italic | `LIBRON_ITALIC_WOFF2_B64` | 68 376 |
-| 700 | italic | `LIBRON_BOLD_ITALIC_WOFF2_B64` | 69 620 |
+| Constant (`fonts.blood`) | Route | WOFF2 bytes |
+| --- | --- | --- |
+| `LIBRON_REGULAR_WOFF2_B64` | `/fonts/libron-regular.woff2` | 63 032 |
+| `LIBRON_BOLD_WOFF2_B64` | `/fonts/libron-bold.woff2` | 63 688 |
+| `LIBRON_ITALIC_WOFF2_B64` | `/fonts/libron-italic.woff2` | 68 376 |
+| `LIBRON_BOLD_ITALIC_WOFF2_B64` | `/fonts/libron-bold-italic.woff2` | 69 620 |
+| `DEPARTURE_MONO_REGULAR_WOFF2_B64` | `/fonts/departure-mono-regular.woff2` | 22 496 |
+| `JETBRAINS_MONO_REGULAR_WOFF2_B64` | `/fonts/jetbrains-mono-regular.woff2` | 21 168 |
+| `JETBRAINS_MONO_BOLD_WOFF2_B64` | `/fonts/jetbrains-mono-bold.woff2` | 21 908 |
+| `FRAUNCES_REGULAR_WOFF2_B64` | `/fonts/fraunces-regular.woff2` | 36 444 |
+| `ATKINSON_REGULAR_WOFF2_B64` | `/fonts/atkinson-regular.woff2` | 17 208 |
+| `ATKINSON_BOLD_WOFF2_B64` | `/fonts/atkinson-bold.woff2` | 17 524 |
 
-The server exposes them at `/fonts/libron-regular.woff2`, `/fonts/libron-bold.woff2`,
-`/fonts/libron-italic.woff2` and `/fonts/libron-bold-italic.woff2`, decoded from the base64
-strings in `../fonts.blood` (see `font_response` in `../main.blood`).
+The server decodes them from the base64 strings in `../fonts.blood` (see `font_response` and the
+`/fonts/...` routes in `../main.blood`). Release archives ship the license files under
+`fonts/licenses/`.
 
 ## Regenerating
 
-Download the upstream TTF files (from the project's release archives or `Libron-*.ttf`), compress
-them and rebuild `fonts.blood`:
+Libron's WOFF2 files come from the `Libron_Web.zip` release archive. Departure Mono ships
+`DepartureMono-Regular.woff2` inside `DepartureMono-<version>.zip`. The JetBrains Mono and Atkinson
+Hyperlegible files are the `latin` WOFF2 subsets from Fontsource
+(`@fontsource/jetbrains-mono`, `@fontsource/atkinson-hyperlegible`); Fraunces is the variable `wght`
+file from `@fontsource-variable/fraunces`. Keep the license file next to any update, rebuild
+`fonts.blood` from the raw WOFF2 files, and update the byte counts in the table above:
 
-```sh
-for f in Libron-Regular Libron-Bold Libron-Italic Libron-BoldItalic; do
-  woff2_compress "$f.ttf"
-done
-python3 - <<'PY'
-import base64
+```python
+import base64, re
+
 fonts = [
-    ('LIBRON_REGULAR_WOFF2_B64', 'Libron-Regular.woff2'),
-    ('LIBRON_BOLD_WOFF2_B64', 'Libron-Bold.woff2'),
-    ('LIBRON_ITALIC_WOFF2_B64', 'Libron-Italic.woff2'),
-    ('LIBRON_BOLD_ITALIC_WOFF2_B64', 'Libron-BoldItalic.woff2'),
+    ('DEPARTURE_MONO_REGULAR_WOFF2_B64', 'departure-mono-regular.woff2'),
+    ('JETBRAINS_MONO_REGULAR_WOFF2_B64', 'jetbrains-mono-regular.woff2'),
+    ('JETBRAINS_MONO_BOLD_WOFF2_B64', 'jetbrains-mono-bold.woff2'),
+    ('FRAUNCES_REGULAR_WOFF2_B64', 'fraunces-regular.woff2'),
+    ('ATKINSON_REGULAR_WOFF2_B64', 'atkinson-regular.woff2'),
+    ('ATKINSON_BOLD_WOFF2_B64', 'atkinson-bold.woff2'),
 ]
-out = [
-    'namespace buarlski\n',
-    '// Libron (https://github.com/nicoverbruggen/libron), SIL Open Font License 1.1 (see fonts/OFL.txt).',
-    '// The four WOFF2 files are base64-encoded here so buarlski stays a single self-contained binary.\n',
-]
+
+old = open('fonts.blood').read()
+out = []
 for name, fname in fonts:
-    raw = open(fname, 'rb').read()
+    if name.startswith('LIBRON_'):
+        b64 = re.search(rf'pub const {name}: str = r##"(.*?)"##', old, re.S).group(1)
+        raw = base64.b64decode(b64)
+    else:
+        raw = open(fname, 'rb').read()
+        b64 = base64.b64encode(raw).decode()
     out += [f'/// {fname}, base64-encoded WOFF2 ({len(raw)} bytes).',
-            f'pub const {name}: str = r##"{base64.b64encode(raw).decode()}"##\n']
-open('fonts.blood', 'w').write('\n'.join(out))
-PY
+            f'pub const {name}: str = r##"{b64}"##\n']
+# Reassemble with the namespace, comments and LIBRON_* constants already in fonts.blood.
 ```

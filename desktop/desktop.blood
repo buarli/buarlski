@@ -10,7 +10,11 @@ enum DesktopMsg {
     TitleChanged { value: str }
     BodyChanged { value: str }
     Save
-    ToggleTheme
+    OpenTheme
+    CloseTheme
+    SetTheme { id: str }
+    SetAccent { hex: str }
+    SetFont { id: str }
     TodoDraftChanged { value: str }
     AddTodo
     FocusTodo
@@ -29,7 +33,8 @@ struct Desktop {
     body: str = "",
     todo_draft: str = "",
     status: str = "Saved",
-    light: bool = false,
+    /// The list (0 = notes, 1 = to-dos) the sidebar shows while the theme page (mode 2) is open.
+    return_mode: u64 = 0u64,
 }
 
 // ------------------------------------------------------------------ ids
@@ -139,8 +144,45 @@ priv fn desktop_on(mut s: Desktop, move msg: DesktopMsg, move cmds: ui.Cmds<Desk
     match msg {
         .SetMode { mode } => {
             if reload(mut s) {
-                s.mode = if mode == 1u64 { 1u64 } else { 0u64 }
+                let next: u64 = if mode == 1u64 { 1u64 } else { 0u64 }
+                s.mode = next
+                s.return_mode = next
                 reconcile_selection(mut s)
+            }
+        }
+        .OpenTheme => {
+            if reload(mut s) {
+                if s.mode != 2u64 { s.return_mode = s.mode }
+                s.mode = 2u64
+                reconcile_selection(mut s)
+            }
+        }
+        .CloseTheme => {
+            if reload(mut s) {
+                s.mode = s.return_mode
+                reconcile_selection(mut s)
+            }
+        }
+        .SetTheme { id } => {
+            if reload(mut s) {
+                let cfg: buarlski.Config = config_with(s, id, theme_accent(id), s.data.config.font)
+                let _ = buarlski.set_config(mut s.data, cfg)
+                let _ = persist(mut s)
+                reconcile_selection(mut s)
+            }
+        }
+        .SetAccent { hex } => {
+            if reload(mut s) {
+                let cfg: buarlski.Config = config_with(s, s.data.config.theme, hex, s.data.config.font)
+                let _ = buarlski.set_config(mut s.data, cfg)
+                let _ = persist(mut s)
+            }
+        }
+        .SetFont { id } => {
+            if reload(mut s) {
+                let cfg: buarlski.Config = config_with(s, s.data.config.theme, s.data.config.accent, id)
+                let _ = buarlski.set_config(mut s.data, cfg)
+                let _ = persist(mut s)
             }
         }
         .NewNote => {
@@ -149,6 +191,7 @@ priv fn desktop_on(mut s: Desktop, move msg: DesktopMsg, move cmds: ui.Cmds<Desk
                 let _ = persist(mut s)
                 load_selected(mut s, note.id)
                 s.mode = 0u64
+                s.return_mode = 0u64
                 cmds.focus(title_field_id())
             }
         }
@@ -156,6 +199,8 @@ priv fn desktop_on(mut s: Desktop, move msg: DesktopMsg, move cmds: ui.Cmds<Desk
             if reload(mut s) {
                 if s.data.notes.find_index({ n => n.id == id }) is .Some(_) {
                     load_selected(mut s, id)
+                    s.mode = 0u64
+                    s.return_mode = 0u64
                 } else {
                     reconcile_selection(mut s)
                 }
@@ -199,9 +244,6 @@ priv fn desktop_on(mut s: Desktop, move msg: DesktopMsg, move cmds: ui.Cmds<Desk
                 reconcile_selection(mut s)
                 let _ = persist(mut s)
             }
-        }
-        .ToggleTheme => {
-            s.light = !s.light
         }
         .TodoDraftChanged { value } => {
             s.todo_draft = value
@@ -270,6 +312,77 @@ priv fn accent_color(hex: str) -> ui.Color {
         return ui.Color.srgb(r, g, b, 1.0)
     }
     ui.Color.srgb(0xe0u8, 0x7au8, 0x5fu8, 1.0)
+}
+
+// Theme gallery (keep ids in sync with `valid_theme` in store.blood and `THEMES` in web.blood).
+const DESKTOP_THEMES: [str; 13] = ["dark", "tokyo-night", "catppuccin-mocha", "nord", "dracula", "gruvbox", "everforest", "rose-pine", "light", "paper", "cappuccino", "rose-pine-dawn", "solarized-light"]
+const DESKTOP_THEME_NAMES: [str; 13] = ["Buarlski Dark", "Tokyo Night", "Catppuccin Mocha", "Nord", "Dracula", "Gruvbox Dark", "Everforest", "Rosé Pine", "Buarlski Light", "Paper", "Cappuccino", "Rosé Pine Dawn", "Solarized Light"]
+const DESKTOP_FONTS: [str; 8] = ["libron", "departure", "jetbrains", "fraunces", "atkinson", "sans", "serif", "mono"]
+const DESKTOP_FONT_NAMES: [str; 8] = ["Libron", "Departure Mono", "JetBrains Mono", "Fraunces", "Atkinson Hyperlegible", "System Sans", "System Serif", "System Mono"]
+const DESKTOP_ACCENTS: [str; 8] = ["#e07a5f", "#e6b450", "#7fa37a", "#5b9bd5", "#8b7fd6", "#d97a9c", "#4fb3a5", "#a8a29e"]
+
+priv fn theme_is_light(theme: str) -> bool {
+    theme == "light" || theme == "paper" || theme == "cappuccino" || theme == "rose-pine-dawn" || theme == "solarized-light"
+}
+
+/// The signature accent a theme switches to when picked.
+priv fn theme_accent(theme: str) -> str {
+    if theme == "tokyo-night" { "#7aa2f7" }
+    else if theme == "cappuccino" { "#c08552" }
+    else if theme == "catppuccin-mocha" { "#cba6f7" }
+    else if theme == "nord" { "#88c0d0" }
+    else if theme == "dracula" { "#bd93f9" }
+    else if theme == "gruvbox" { "#fabd2f" }
+    else if theme == "everforest" { "#a7c080" }
+    else if theme == "rose-pine" { "#ebbcba" }
+    else if theme == "paper" { "#b5835a" }
+    else if theme == "rose-pine-dawn" { "#907aa9" }
+    else if theme == "solarized-light" { "#268bd2" }
+    else { "#e07a5f" }
+}
+
+/// bg, surface, border, text, muted, subtle for each theme (mirrors the web palette).
+priv fn theme_hexes(theme: str) -> (str, str, str, str, str, str) {
+    if theme == "light" { ("#ffffff", "#f4f2ee", "#e5e1da", "#292723", "#7a756c", "#a8a299") }
+    else if theme == "paper" { ("#f6efe1", "#ece2ce", "#dbceb6", "#3b2f21", "#82705b", "#a5937b") }
+    else if theme == "tokyo-night" { ("#1a1b26", "#16161e", "#2f3549", "#c0caf5", "#9aa5ce", "#565f89") }
+    else if theme == "cappuccino" { ("#f6eee3", "#efe3d2", "#e0cdb6", "#3d2c21", "#806a58", "#b09b86") }
+    else if theme == "catppuccin-mocha" { ("#1e1e2e", "#181825", "#313244", "#cdd6f4", "#a6adc8", "#6c7086") }
+    else if theme == "nord" { ("#2e3440", "#292e39", "#3f495c", "#eceff4", "#9aa5b8", "#616e88") }
+    else if theme == "dracula" { ("#282a36", "#21222c", "#3c3f52", "#f8f8f2", "#a6a8c0", "#6272a4") }
+    else if theme == "gruvbox" { ("#282828", "#1d2021", "#504945", "#ebdbb2", "#bdae93", "#928374") }
+    else if theme == "everforest" { ("#272e33", "#232a2e", "#3d484d", "#d3c6aa", "#9da9a0", "#7a8478") }
+    else if theme == "rose-pine" { ("#191724", "#1f1d2e", "#403d52", "#e0def4", "#908caa", "#6e6a86") }
+    else if theme == "rose-pine-dawn" { ("#faf4ed", "#fffaf3", "#dfdad9", "#575279", "#797593", "#9893a5") }
+    else if theme == "solarized-light" { ("#fdf6e3", "#eee8d5", "#e0d8c3", "#586e75", "#7d9198", "#93a1a1") }
+    else { ("#191817", "#201f1d", "#312e2a", "#ece9e3", "#9c968c", "#726d65") }
+}
+
+/// Resolves the saved theme + accent into the palette used by every draw call.
+priv fn desktop_theme(s: Desktop) -> ui.Theme {
+    let (bg, surface, border, text, muted, subtle) = theme_hexes(s.data.config.theme)
+    ui.Theme {
+        bg: accent_color(bg),
+        surface: accent_color(surface),
+        border: accent_color(border),
+        text: accent_color(text),
+        muted: accent_color(muted),
+        subtle: accent_color(subtle),
+        accent: accent_color(s.data.config.accent),
+    }
+}
+
+/// Copy of the saved config with theme, accent and font replaced (other fields untouched).
+priv fn config_with(s: Desktop, theme: str, accent: str, font: str) -> buarlski.Config {
+    buarlski.Config {
+        theme: theme.clone(),
+        accent: accent.clone(),
+        font: font.clone(),
+        note_size: s.data.config.note_size,
+        spacing: s.data.config.spacing.clone(),
+        width: s.data.config.width.clone(),
+        custom_css: s.data.config.custom_css.clone(),
+    }
 }
 
 /// Readable ink on top of the accent fill.
@@ -536,13 +649,107 @@ priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     }
 }
 
+priv fn draw_theme_card(id: str, name: str, selected: bool, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
+    let (bg, surface, border, text, muted, subtle) = theme_hexes(id)
+    let card_bg: ui.Color = accent_color(bg)
+    let card_text: ui.Color = accent_color(text)
+    let card_border: ui.Color = if selected { t.accent } else { accent_color(border) }
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(13.5, ui.FACE_SEMIBOLD, .Left),
+        color: .Some(card_text),
+        bg: .Some(card_bg),
+        hover_bg: .Some(ui.Color.mix_srgb(card_bg, card_text, 0.10)),
+        pressed_bg: .Some(card_bg),
+        border_w: if selected { 2.0 } else { 1.0 },
+        border: .Some(card_border),
+        radius: 9.0,
+        pad: ui.Insets.xy(10.0, 0.0),
+    })
+    let label: str = if selected { "✓  ${name}" } else { name.clone() }
+    v.button_box("theme-${id}", label, .Fill, .Fill, st, move DesktopMsg.SetTheme { id: id.clone() })
+}
+
+priv fn draw_theme_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
+    let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, ui.FACE_BOLD), color: .Some(t.text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_REGULAR), color: .Some(t.muted) })
+    let label_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(t.muted) })
+    let current_theme: str = s.data.config.theme.clone()
+    let current_accent: str = s.data.config.accent.clone()
+    let current_font: str = s.data.config.font.clone()
+    v.row("theme-head", ui.Box { h: .Hug, gap: 12.0, align: .Center }, |mut v| {
+        v.text("title", "Themes & fonts", heading_st)
+        v.space()
+        draw_primary(mut v, "theme-done", "Done", .Hug, 36.0, t, move DesktopMsg.CloseTheme, true)
+    })
+    v.text_box("theme-sub", "Pick a palette, accent and note font. Theme and accent apply here right away; the font choice styles notes in the web app. Everything is saved to the shared settings.", .Fill, .Hug, sub_st)
+    v.scroll("theme-scroll", ui.Box { h: .Fill, gap: 8.0 }, |mut v| {
+        v.text("theme-label", "Theme", label_st)
+        for r in 0..7u64 {
+            let i: u64 = r * 2u64
+            v.row("theme-row-${r}", ui.Box { h: .Fixed { pt: 38.0 }, gap: 8.0 }, |mut v| {
+                draw_theme_card(DESKTOP_THEMES[i], DESKTOP_THEME_NAMES[i], DESKTOP_THEMES[i] == current_theme, mut v, t)
+                if i + 1u64 < 13u64 {
+                    draw_theme_card(DESKTOP_THEMES[i + 1u64], DESKTOP_THEME_NAMES[i + 1u64], DESKTOP_THEMES[i + 1u64] == current_theme, mut v, t)
+                } else {
+                    v.spacer("theme-pad-${r}", .Fill, .Hug)
+                }
+            })
+        }
+        v.text("accent-label", "Accent colour · ${current_accent}", label_st)
+        v.row("accent-row", ui.Box { h: .Hug, gap: 10.0, align: .Center }, |mut v| {
+            for i in 0..8u64 {
+                let hex: str = DESKTOP_ACCENTS[i]
+                let chosen: bool = hex == current_accent
+                let swatch_st = v.style(ui.Style {
+                    bg: .Some(accent_color(hex)),
+                    hover_bg: .Some(ui.Color.mix_srgb(accent_color(hex), t.text, 0.18)),
+                    pressed_bg: .Some(accent_color(hex)),
+                    corners: .Circle,
+                    border_w: if chosen { 2.5 } else { 1.0 },
+                    border: .Some(if chosen { t.text } else { t.border }),
+                })
+                v.button_box("accent-${i}", "", .Fixed { pt: 26.0 }, .Fixed { pt: 26.0 }, swatch_st, move DesktopMsg.SetAccent { hex: hex.clone() })
+            }
+            v.space()
+        })
+        v.text("font-label", "Note font", label_st)
+        v.text_box("font-note", "Used for notes in the web app; all five bundled fonts are embedded there. The desktop window keeps the system UI font.", .Fill, .Hug, sub_st)
+        for r in 0..2u64 {
+            v.row("font-row-${r}", ui.Box { h: .Fixed { pt: 34.0 }, gap: 8.0 }, |mut v| {
+                for c in 0..4u64 {
+                    let i: u64 = r * 4u64 + c
+                    let chosen: bool = DESKTOP_FONTS[i] == current_font
+                    let chip_st = if chosen {
+                        v.style(ui.Style {
+                            font: ui.Font.aligned(13.0, ui.FACE_SEMIBOLD, .Center),
+                            color: .Some(accent_fg(t.accent)),
+                            bg: .Some(t.accent),
+                            hover_bg: .Some(ui.Color.mix_srgb(t.accent, accent_fg(t.accent), 0.14)),
+                            pressed_bg: .Some(t.accent),
+                            radius: 8.0,
+                        })
+                    } else {
+                        v.style(ui.Style {
+                            font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center),
+                            color: .Some(t.text),
+                            bg: .Some(t.surface),
+                            hover_bg: .Some(t.border.with_alpha(0.6)),
+                            border_w: 1.0,
+                            border: .Some(t.border),
+                            radius: 8.0,
+                        })
+                    }
+                    v.button_box("font-${i}", DESKTOP_FONT_NAMES[i], .Fill, .Fill, chip_st, move DesktopMsg.SetFont { id: DESKTOP_FONTS[i].clone() })
+                }
+            })
+        }
+    })
+}
+
 priv fn desktop_draw(s: Desktop, mut v: ui.View<DesktopMsg>) {
-    let t: ui.Theme = if s.light { ui.Theme.light() } else { ui.Theme.dark() }
-    let tk: ui.tokens.Theme = if s.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }
-    let accent: ui.Color = accent_color(s.data.config.accent)
-    let t = ui.Theme {
-        bg: t.bg, surface: t.surface, border: t.border, text: t.text, muted: t.muted, subtle: t.subtle, accent: accent,
-    }
+    let t: ui.Theme = desktop_theme(s)
+    let tk: ui.tokens.Theme = if theme_is_light(s.data.config.theme) { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }
+    let list_mode: u64 = if s.mode == 2u64 { s.return_mode } else { s.mode }
     let root_st = v.style(ui.Style { bg: .Some(t.bg) })
     let side_st = v.style(ui.Style { bg: .Some(t.surface), border_w: 1.0, border: .Some(t.border) })
     let brand_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_BOLD), color: .Some(t.text) })
@@ -562,24 +769,31 @@ priv fn desktop_draw(s: Desktop, mut v: ui.View<DesktopMsg>) {
         v.row("layout", ui.Box.fill(), |mut v| {
             v.col("sidebar", ui.Box { w: .Fixed { pt: 264.0 }, h: .Fill, gap: 12.0, style: side_st, pad: ui.Insets.all(16.0) }, |mut v| {
                 v.text("brand", "buarlski", brand_st)
-                ui.kit.segments(mut v, "mode", ["Notes", "To-dos"], s.mode, 232.0, tk, pick_mode)
-                if s.mode == 0u64 {
+                ui.kit.segments(mut v, "mode", ["Notes", "To-dos"], list_mode, 232.0, tk, pick_mode)
+                if list_mode == 0u64 {
                     draw_primary(mut v, "new-note", "New note", .Fill, 38.0, t, move DesktopMsg.NewNote, true)
                 } else {
                     draw_primary(mut v, "focus-todo", "Add to-do", .Fill, 38.0, t, move DesktopMsg.FocusTodo, true)
                 }
                 v.scroll("list", ui.Box { h: .Fill, gap: 3.0 }, |mut v| {
-                    if s.mode == 0u64 { draw_notes_list(s, mut v, t) } else { draw_todos_sidebar(s, mut v, t) }
+                    if list_mode == 0u64 { draw_notes_list(s, mut v, t) } else { draw_todos_sidebar(s, mut v, t) }
                 })
                 v.row("foot", ui.Box { h: .Hug, gap: 8.0, align: .Center }, |mut v| {
                     v.text("status", s.status, foot_st)
                     v.space()
-                    let theme_label: str = if s.light { "Dark mode" } else { "Light mode" }
-                    draw_ghost(mut v, "theme", theme_label, t, move DesktopMsg.ToggleTheme, true)
+                    let theme_label: str = if s.mode == 2u64 { "Back to list" } else { "Themes" }
+                    let theme_msg: DesktopMsg = if s.mode == 2u64 { DesktopMsg.CloseTheme } else { DesktopMsg.OpenTheme }
+                    draw_ghost(mut v, "theme", theme_label, t, move theme_msg, true)
                 })
             })
             v.col("main", ui.Box { h: .Fill, gap: 14.0, style: root_st, pad: ui.Insets.all(28.0) }, |mut v| {
-                if s.mode == 1u64 { draw_todos_main(s, mut v, t, tk) } else { draw_notes_main(s, mut v, t) }
+                if s.mode == 2u64 {
+                    draw_theme_main(s, mut v, t)
+                } else if s.mode == 1u64 {
+                    draw_todos_main(s, mut v, t, tk)
+                } else {
+                    draw_notes_main(s, mut v, t)
+                }
             })
         })
     })
@@ -587,18 +801,17 @@ priv fn desktop_draw(s: Desktop, mut v: ui.View<DesktopMsg>) {
 
 // ------------------------------------------------------------------ entry
 
-/// Builds the starting state for a freshly loaded database: theme from config, first note selected,
-/// and the list with content opened first (notes win when both have items).
+/// Builds the starting state for a freshly loaded database: first note selected, and the list with
+/// content opened first (notes win when both have items).
 priv fn desktop_state(move loaded: buarlski.Data, move path: str) -> Desktop {
-    let light: bool = loaded.config.theme != "dark"
     let first: u64 = if loaded.notes.len() > 0u64 { loaded.notes[0].id } else { 0u64 }
     let start_mode: u64 = if loaded.notes.len() == 0u64 && loaded.todos.len() > 0u64 { 1u64 } else { 0u64 }
-    let state = Desktop { data: loaded, path: path, mode: start_mode, light: light }
+    let state = Desktop { data: loaded, path: path, mode: start_mode, return_mode: start_mode }
     if first != 0u64 { load_selected(mut state, first) }
     state
 }
 
-priv fn desktop_start() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, ui.WindowHost } {
+priv fn desktop_start(start_page: u64) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, ui.WindowHost } {
     let dir: str = match buarlski.data_dir() {
         .Some(value) => value,
         .None => {
@@ -624,18 +837,29 @@ priv fn desktop_start() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, ui
         }
     }
     let state = desktop_state(move loaded, move path)
+    if start_page == 2u64 {
+        state.return_mode = state.mode
+        state.mode = 2u64
+    }
     ui.run("buarlski", 1040.0, 700.0, move state, desktop_draw, desktop_on)
 }
 
 /// Opens the native buarlski window against the same `notes.json` the web app uses.
-/// Pass `--selftest` to run the headless UI self-test instead (exit code 0 = all checks passed).
+/// `--themes` opens straight on the Themes & fonts page; `--selftest` runs the headless UI
+/// self-test instead of opening a window (exit code 0 = all checks passed).
 pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost } {
         let args: Vec<str> = std.os.args()
-        if args.len() > 0u64 && args[0] == "--selftest" {
+        let selftest: bool = false
+        let start_page: u64 = 0u64
+        for i in 0..args.len() {
+            if args[i] == "--selftest" { selftest = true }
+            if args[i] == "--themes" { start_page = 2u64 }
+        }
+        if selftest {
             selftest_run()
         } else {
-            desktop_start()
+            desktop_start(start_page)
         }
     }
 }

@@ -111,8 +111,10 @@ jobs:
           stage="dist/$name"
           mkdir -p "$stage/fonts" "$stage/lib"
           cp buarlski buarlski-desktop README.md LICENSE "$stage/"
+          cp packaging/buarlski.desktop packaging/buarlski.svg "$stage/"
           cp /usr/local/lib/libwgpu_native.so "$stage/lib/"
           cp fonts/OFL.txt fonts/README.md "$stage/fonts/"
+          cp -r fonts/licenses "$stage/fonts/"
           # The bundled selftest drives the real UI headlessly, so no display is needed here.
           ( cd "$stage" && env -u LD_LIBRARY_PATH ./buarlski-desktop --selftest > /tmp/desktop-selftest.log 2>&1 )
           tail -n 3 /tmp/desktop-selftest.log
