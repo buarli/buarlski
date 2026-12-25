@@ -7,7 +7,7 @@ Written in [Blood](https://github.com/anomalyco/blood) as one ~1 MB web binary p
 
 - **Local by default** — notes, to-dos and settings live in one plain JSON file on your PC. No account, no cloud, no telemetry.
 - **Simple editor** — title, body, autosave, search, newest first, keyboard shortcuts.
-- **To-do lists** — a second list beside your notes: add, check off, delete, clear completed, search, with a progress bar. Notes and to-dos live in the same file and browser tab.
+- **To-do lists** — a second list beside your notes: add, check off, delete, clear completed, search, with a progress bar. Notes and to-dos live in the same file and browser tab, and the chosen note font also styles the To-dos page (web and desktop).
 - **Native desktop app** — `buarlski-desktop` is a real Blood `pkg/ui` window (no browser, no Electron) that opens the same `notes.json`, so you can switch between the web and desktop views freely. The installer adds a launcher entry and icon, so it shows up in app launchers such as Quickshell, rofi, wofi, GNOME and KDE.
 - **A theme page worth visiting** — 25 hand-tuned themes, including T3 Code Dark/Soft/Light/Soft Light (near-black neutrals + electric blue), Tokyo Night, Cappuccino, Catppuccin Mocha/Latte, Nord, Dracula, Gruvbox Dark/Light, Everforest, Rosé Pine/Dawn, One Dark, GitHub Dark/Light, Monokai, Kanagawa, Carbon and Solarized Light, with live previews, any accent colour, text size, line spacing, page width, raw custom CSS, and eight note fonts. Works in the web app; the desktop app switches its palette, accent and note font from the same page.
 - **Bundled fonts** — [Libron](https://github.com/nicoverbruggen/libron), [Departure Mono](https://departuremono.com), JetBrains Mono, Fraunces and Atkinson Hyperlegible ship inside the binary, so notes look the same everywhere with no web-font CDN.
@@ -41,7 +41,7 @@ The installer downloads the latest release for your architecture, verifies its S
 Options:
 
 ```sh
-sh install.sh --version v0.5.0   # pick a specific release
+sh install.sh --version v0.6.0   # pick a specific release
 sh install.sh --dir ~/bin        # install somewhere else (library goes to <parent>/lib/buarlski)
 ```
 
@@ -166,12 +166,15 @@ applies and saves instantly — there is no separate apply step after **Done**.
 
 The desktop app embeds TTF/OTF copies of the bundled fonts (decoded into `desktop-fonts/` inside the
 data directory and registered with FreeType at startup), so the font you pick really is used for
-note titles, note text, the notes list and the empty-state heading. The selected font is shared
-with the web app through `notes.json`.
+note titles, note text, the notes list, the empty-state heading, and the whole To-dos page (heading,
+summary, input, rows and the sidebar to-do labels). The selected font is shared with the web app
+through `notes.json`.
 
 ![buarlski desktop app](docs/desktop.png)
 
 ![buarlski desktop themes and fonts page](docs/desktop-themes.png)
+
+![buarlski desktop to-dos page using Departure Mono](docs/desktop-todos.png)
 
 The desktop build edits one line at a time per field (the newline-free title/body fields of the
 current `pkg/ui` toolkit); use the web app for long multi-paragraph notes. Both views share the
@@ -228,6 +231,37 @@ you can back up, sync, or edit by hand:
 Notes and to-dos share one id sequence (`next_id`). Files written before to-dos existed simply
 load with an empty `todos` list — nothing to migrate. Unknown theme or font ids fall back to the
 defaults (`dark`, `libron`), so files from older releases keep loading.
+
+## Import from Joplin
+
+A small Blood tool in `tools/joplin/` (its own workspace member) brings an existing Joplin desktop
+profile into buarlski. It merges into your current `notes.json` — existing notes, to-dos, ids and
+settings are kept.
+
+```sh
+# 1. Read-only export of Joplin's database.sqlite + resources into JSON
+python3 tools/joplin/export.py ~/.config/joplin-desktop joplin-export.json
+
+# 2. Build and run the Blood importer against your buarlski database
+blood build buarlski_joplin.main -o buarlski-joplin
+./buarlski-joplin joplin-export.json ~/.local/share/buarlski/notes.json
+# (use $XDG_DATA_HOME/buarlski/notes.json or $BUARLSKI_DATA/notes.json if you moved it)
+```
+
+What the import does:
+
+- Every non-deleted Joplin note becomes a buarlski note, preserving title and Markdown body and
+  keeping Joplin's update order (newest first). Notes from Joplin's main notebook (`normal list`)
+  keep their titles; notes from other notebooks get a `[Notebook] ` title prefix because buarlski
+  has one flat notes list.
+- Every Joplin to-do (`is_todo = 1`) is also added to buarlski's To-dos list: title → text,
+  completed state → done. Its full body stays in the note copy.
+- Attachments referenced as `:/<resource-id>` are copied into `<data dir>/resources/` and the link
+  is rewritten to the new absolute path.
+- Notes that look like credentials — titled `github token` or containing a `ghp_` token — are
+  skipped on purpose.
+- Restart a running `buarlski` server after importing (and delete the temporary export JSON, which
+  still contains the raw Joplin data).
 
 ## Themes & fonts
 
@@ -386,12 +420,14 @@ The repository is a small Blood workspace: the web app at the root and the nativ
 | `desktop/desktop.blood` | native `pkg/ui` window: layout, drawing, theme page, fonts, pointer cursor, message handling |
 | `desktop/fontdata.blood` | embedded TTF/OTF copies of the bundled fonts for FreeType |
 | `desktop/selftest.blood` | headless end-to-end UI self-test (`buarlski-desktop --selftest`) |
+| `tools/joplin/` | Joplin profile exporter (`export.py`) + Blood importer (`main.blood`, workspace member `buarlski_joplin`) |
 | `packaging/buarlski.desktop`, `packaging/buarlski.svg` | launcher entry and icon shipped in releases |
-| `workspace.blood` | workspace members (`.`, `desktop`) and http capability grants |
+| `docs/blood-postgame.md` | post-game review of building buarlski with Blood |
+| `workspace.blood` | workspace members (`.`, `desktop`, `tools/joplin`) and http capability grants |
 
 ```sh
 blood pkg fetch       # once after cloning
-blood check           # typechecks both workspace members
+blood check           # typechecks all workspace members
 blood test            # web unit + HTTP tests (no GPU or wgpu-native needed)
 blood lint
 blood build buarlski.main -o buarlski
@@ -408,7 +444,7 @@ BLOOD_CC=~/.local/bin/wgpu-cc blood build buarlski_desktop.main -o buarlski-desk
 BUARLSKI_DATA=/tmp/buarlski-shot ./buarlski-desktop --themes --screenshot /tmp/themes.png
 ```
 
-Releases are automated: pushing a tag like `v0.5.0` runs
+Releases are automated: pushing a tag like `v0.6.0` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks and tests the code,
 builds the web app plus the desktop app (with Clang 19 and wgpu-native v29) for Linux x86-64 and
 arm64, smoke-runs the desktop self-test from the staged archive, and publishes the tarballs with
@@ -425,7 +461,7 @@ binaries, renderer library, launcher entry and icon.
 - [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont) by the Braille Institute of America — SIL Open Font License 1.1; see [`fonts/licenses/AtkinsonHyperlegible-OFL.txt`](fonts/licenses/AtkinsonHyperlegible-OFL.txt).
 - The app icon uses the letter “b” from Libron Bold.
 - [wgpu-native](https://github.com/gfx-rs/wgpu-native) provides the Vulkan-backed renderer used by the native desktop window (BSD-3-Clause; `libwgpu_native.so` is bundled in release archives, not stored in this repository).
-- Built with [Blood](https://github.com/anomalyco/blood).
+- Built with [Blood](https://github.com/anomalyco/blood). See [`docs/blood-postgame.md`](docs/blood-postgame.md) for a post-game review of how the language worked out on this project.
 
 ## License
 

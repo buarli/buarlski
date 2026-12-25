@@ -574,15 +574,16 @@ kbd {
 .todos-view { flex: 1; min-height: 0; overflow-y: auto; }
 .todos-inner { width: 100%; max-width: var(--doc-width); margin: 0 auto; padding: 34px 52px 120px; }
 .todos-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-.todos-head h1 { margin: 0 0 4px; font-size: clamp(26px, 3.2vw, 34px); font-weight: 750; line-height: 1.15; letter-spacing: -0.03em; }
-.todos-sub { margin: 0; color: var(--muted); font-size: 13.5px; }
+.todos-head h1 { margin: 0 0 4px; font-family: var(--font-note); font-size: clamp(26px, 3.2vw, 34px); font-weight: 750; line-height: 1.15; letter-spacing: -0.03em; }
+.todos-sub { margin: 0; color: var(--muted); font-family: var(--font-note); font-size: 14px; }
 .todo-clear { flex: none; }
 .todo-form { display: flex; gap: 8px; margin-bottom: 16px; }
 .todo-input {
   flex: 1; min-width: 0; height: 42px; padding: 0 14px;
   border-radius: 11px; border: 1px solid var(--border);
   background: var(--bg-soft); color: var(--text);
-  font-size: 14.5px; outline: none;
+  font-family: var(--font-note);
+  font-size: 15.5px; outline: none;
   transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
 .todo-input::placeholder { color: var(--faint); }
@@ -610,7 +611,7 @@ kbd {
 }
 .todo-check:hover { border-color: var(--accent); }
 .todo-check:checked { background: var(--accent); border-color: var(--accent); }
-.todo-text { flex: 1; min-width: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; cursor: pointer; }
+.todo-text { flex: 1; min-width: 0; font-family: var(--font-note); font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; cursor: pointer; }
 .todo-row.done .todo-text { color: var(--muted); text-decoration: line-through; }
 .todo-del {
   width: 30px; height: 30px; flex: none;
@@ -619,7 +620,7 @@ kbd {
   transition: background 0.15s, color 0.15s;
 }
 .todo-del:hover { background: color-mix(in srgb, #e5484d 15%, transparent); color: #e5484d; }
-.todo-empty { margin: 0; padding: 28px 6px; color: var(--faint); font-size: 13.5px; text-align: center; }
+.todo-empty { margin: 0; padding: 28px 6px; color: var(--faint); font-family: var(--font-note); font-size: 14.5px; text-align: center; }
 
 .empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 36px 24px; overflow-y: auto; }
 .empty-inner { max-width: 470px; text-align: center; animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -968,6 +969,7 @@ html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
 .empty-inner { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes font-swap { from { opacity: 0.15; transform: translateY(5px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
 .editor.font-swap .title, .editor.font-swap .body { animation: font-swap 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.todos-view.font-swap .todos-head h1, .todos-view.font-swap .todos-sub, .todos-view.font-swap .todo-text, .todos-view.font-swap .todo-input { animation: font-swap 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes font-pick { from { opacity: 0.25; transform: translateY(4px); filter: blur(1.5px); } to { opacity: 1; transform: none; filter: none; } }
 .font-card.selected .font-preview { animation: font-pick 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 /* Press feedback should feel instant: shorten the transition while a control is held down. */
@@ -1269,20 +1271,29 @@ const APP_JS: str = r##"(() => {
   let fontSwapTimer = 0;
   let lastPaintKey = '';
 
-  /// Briefly cross-fades note text when its font changes (class restarts the CSS animation).
-  /// If the editor is hidden (To-dos mode, empty state), the swap waits until a note is shown.
+  /// Briefly cross-fades text when its font changes (class restarts the CSS animation). Works on
+  /// whichever main view is visible (Notes editor or To-dos list); if neither is shown, the swap
+  /// waits until one of them appears.
+  function clearFontSwap() {
+    if (els.editor) els.editor.classList.remove('font-swap');
+    if (els.todosView) els.todosView.classList.remove('font-swap');
+  }
+
   function playFontSwap() {
     if (!els.editor) return;
-    if (els.editor.hidden) {
+    let target = null;
+    if (!els.editor.hidden) target = els.editor;
+    else if (els.todosView && !els.todosView.hidden) target = els.todosView;
+    if (!target) {
       state.fontSwapPending = true;
       return;
     }
     state.fontSwapPending = false;
-    els.editor.classList.remove('font-swap');
-    void els.editor.offsetWidth;
-    els.editor.classList.add('font-swap');
+    clearFontSwap();
+    void target.offsetWidth;
+    target.classList.add('font-swap');
     clearTimeout(fontSwapTimer);
-    fontSwapTimer = setTimeout(() => els.editor.classList.remove('font-swap'), 560);
+    fontSwapTimer = setTimeout(clearFontSwap, 560);
   }
 
   function applyConfig(config) {
@@ -1415,6 +1426,7 @@ const APP_JS: str = r##"(() => {
       els.empty.hidden = true;
       els.loadError.hidden = true;
       els.todosView.hidden = false;
+      if (state.fontSwapPending) playFontSwap();
     } else {
       els.todosView.hidden = true;
       if (state.activeId != null && getNote(state.activeId)) showEditorView();

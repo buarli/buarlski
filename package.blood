@@ -1,6 +1,6 @@
 Package {
     name: "buarlski"
-    version: "0.5.2"
+    version: "0.6.0"
     entry: "buarlski.main"
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }

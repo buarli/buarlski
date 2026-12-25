@@ -1,0 +1,73 @@
+namespace buarlski_joplin
+
+test "Joplin import merges notes and to-dos, copies resources and skips credential notes" {
+    provide { std.sys.MemFs } {
+        let raw: str = r##"{
+            "notes": [
+                { "title": "Oldest", "body": "plain body", "notebook": "normal list", "is_todo": 0, "todo_completed": 0, "updated_time": 1 },
+                { "title": "Cheat sheet", "body": "see ![img](:/398cc000)", "notebook": "cheat sheet (sus)", "is_todo": 0, "todo_completed": 0, "updated_time": 2 },
+                { "title": "github token", "body": "redacted", "notebook": "normal list", "is_todo": 0, "todo_completed": 0, "updated_time": 3 },
+                { "title": "Open task", "body": "details", "notebook": "normal list", "is_todo": 1, "todo_completed": 0, "updated_time": 4 },
+                { "title": "Done task", "body": "", "notebook": "schule", "is_todo": 1, "todo_completed": 123, "updated_time": 5 },
+                { "title": "Leaky note", "body": "token ghp_not_a_real_token", "notebook": "normal list", "is_todo": 0, "todo_completed": 0, "updated_time": 6 },
+                { "title": "", "body": "", "notebook": "normal list", "is_todo": 0, "todo_completed": 0, "updated_time": 7 }
+            ],
+            "resources": [
+                { "id": "398cc000", "filename": "398cc000.png", "path": "/joplin/resources/398cc000.png" }
+            ]
+        }"##
+        let export: JoplinExport = std.json.decode<JoplinExport>(raw)?
+        std.sys.Fs.make_dir_all("/joplin/resources")?
+        std.sys.Fs.write("/joplin/resources/398cc000.png", std.bytes.of_str("PNGDATA"))?
+
+        let data: buarlski.Data = buarlski.Data {
+            next_id: 10u64,
+            notes: [buarlski.Note { id: 9u64, title: "Existing", body: "keep me" }],
+            todos: [],
+            config: buarlski.Config { theme: "tokyo-night", font: "departure" },
+        }
+        let stats: ImportStats = import_into(export, mut data, "/data")
+        assert stats.notes == 5u64 && stats.todos == 2u64 && stats.done == 1u64
+        assert stats.copied == 1u64 && stats.skipped == 2u64
+
+        // Existing note and settings stay; new ids continue after next_id and interleave notes/to-dos.
+        assert data.notes.len() == 6u64 && data.todos.len() == 2u64
+        assert data.next_id == 17u64
+        assert data.config.theme == "tokyo-night" && data.config.font == "departure"
+        assert data.notes[5].id == 9u64 && data.notes[5].title == "Existing" && data.notes[5].body == "keep me"
+        // Newest first (export is oldest-first, create inserts at the top).
+        assert data.notes[0].title == "" && data.notes[0].body == ""
+        assert data.notes[1].title == "[schule] Done task"
+        assert data.notes[2].title == "Open task" && data.notes[2].body == "details"
+        assert data.notes[3].title == "[cheat sheet (sus)] Cheat sheet"
+        assert data.notes[4].title == "Oldest" && data.notes[4].body == "plain body"
+
+        // Resource copied and the :/ link rewritten to the copied file's absolute path.
+        assert data.notes[3].body == "see ![img](/data/resources/398cc000.png)"
+        let copied_bytes: Vec<u8> = std.sys.Fs.read("/data/resources/398cc000.png")?
+        assert copied_bytes.len() == 7u64
+
+        // To-dos mirror Joplin's is_todo / todo_completed with notebook prefixes kept.
+        assert data.todos[0].text == "[schule] Done task" && data.todos[0].done
+        assert data.todos[1].text == "Open task" && !data.todos[1].done
+        // Credential notes never made it into notes or to-dos.
+        for note in data.notes {
+            assert !note.body.contains("ghp_") && note.title != "github token"
+        }
+    }
+}
+
+test "Joplin import handles untitled to-dos and an empty export" {
+    provide { std.sys.MemFs } {
+        let raw: str = r##"{"notes":[{"title":"","body":"","is_todo":1,"todo_completed":0,"notebook":"normal list"}],"resources":[]}"##
+        let export: JoplinExport = std.json.decode<JoplinExport>(raw)?
+        let data: buarlski.Data = buarlski.Data { next_id: 1u64 }
+        let stats: ImportStats = import_into(export, mut data, "/data")
+        assert stats.notes == 1u64 && stats.todos == 1u64 && stats.done == 0u64 && stats.copied == 0u64
+        assert data.notes[0].title == "" && data.todos[0].text == "(untitled to-do)" && !data.todos[0].done
+
+        let empty: JoplinExport = std.json.decode<JoplinExport>("{}")?
+        let stats2: ImportStats = import_into(empty, mut data, "/data")
+        assert stats2.notes == 0u64 && stats2.todos == 0u64 && data.notes.len() == 1u64
+    }
+}

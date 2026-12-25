@@ -666,23 +666,26 @@ priv fn draw_notes_list(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
 }
 
 priv fn draw_todos_sidebar(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
+    let (regular_face, _) = font_faces(s.data.config.font)
     if s.data.todos.len() == 0u64 {
         let hint_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(t.muted) })
         v.text("no-todos", "No to-dos yet. Add one to get started.", hint_st)
     }
     let text_st = v.style(ui.Style {
-        font: ui.Font.aligned(14.0, ui.FACE_MEDIUM, .Left),
+        font: ui.Font.aligned(14.0, regular_face, .Left),
         color: .Some(t.text),
         bg: .Some(ui.Color.clear()),
         hover_bg: .Some(t.border.with_alpha(0.45)),
+        pressed_bg: .Some(t.border.with_alpha(0.8)),
         radius: 6.0,
         pad: ui.Insets.xy(8.0, 0.0),
     })
     let done_st = v.style(ui.Style {
-        font: ui.Font.aligned(14.0, ui.FACE_MEDIUM, .Left),
+        font: ui.Font.aligned(14.0, regular_face, .Left),
         color: .Some(t.muted),
         bg: .Some(ui.Color.clear()),
         hover_bg: .Some(t.border.with_alpha(0.45)),
+        pressed_bg: .Some(t.border.with_alpha(0.8)),
         radius: 6.0,
         pad: ui.Insets.xy(8.0, 0.0),
     })
@@ -698,7 +701,7 @@ priv fn draw_todos_sidebar(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) 
     }
 }
 
-priv fn draw_todo_row(todo: buarlski.Todo, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
+priv fn draw_todo_row(todo: buarlski.Todo, mut v: ui.View<DesktopMsg>, t: ui.Theme, regular_face: u8) {
     let card_st = v.style(ui.Style {
         radius: 10.0,
         bg: .Some(t.surface),
@@ -707,7 +710,7 @@ priv fn draw_todo_row(todo: buarlski.Todo, mut v: ui.View<DesktopMsg>, t: ui.The
         pad: ui.Insets.xy(12.0, 0.0),
     })
     let text_st = v.style(ui.Style {
-        font: ui.Font.aligned(15.0, ui.FACE_MEDIUM, .Left),
+        font: ui.Font.aligned(15.5, regular_face, .Left),
         color: .Some(if todo.done { t.muted } else { t.text }),
     })
     v.row("row-${todo.id}", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center, gap: 10.0, style: card_st }, |mut v| {
@@ -718,8 +721,10 @@ priv fn draw_todo_row(todo: buarlski.Todo, mut v: ui.View<DesktopMsg>, t: ui.The
 }
 
 priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk: ui.tokens.Theme) {
-    let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, ui.FACE_BOLD), color: .Some(t.text) })
-    let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_REGULAR), color: .Some(t.muted) })
+    // The chosen note font also styles the To-dos page: heading, summary, input, list text and empty hint.
+    let (regular_face, bold_face) = font_faces(s.data.config.font)
+    let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, bold_face), color: .Some(t.text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, regular_face), color: .Some(t.muted) })
     let input_st = v.style(ui.Style {
         pad: ui.Insets.xy(10.0, 6.0),
         radius: 8.0,
@@ -762,7 +767,7 @@ priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk:
         draw_ghost(mut v, "clear-done", "Clear completed", t, move DesktopMsg.ClearDone, done > 0u64)
     })
     v.row("add", ui.Box { h: .Hug, gap: 8.0, align: .Center }, |mut v| {
-        v.field("todo-input", " Add a to-do and press Enter", s.todo_draft, ui.FieldSpec { h: .Fixed { pt: 40.0 }, style: draft_st }, on_todo_draft)
+        v.field("todo-input", " Add a to-do and press Enter", s.todo_draft, ui.FieldSpec { h: .Fixed { pt: 40.0 }, font: .Some(ui.Font.aligned(15.5, regular_face, .Left)), style: draft_st }, on_todo_draft)
         draw_primary(mut v, "add-todo", "Add", .Hug, 40.0, t, move DesktopMsg.AddTodo, !s.todo_draft.trim().is_empty())
     })
     draw_progress(mut v, t, fraction, track_w)
@@ -770,8 +775,8 @@ priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk:
         if total == 0u64 {
             v.text("empty", "Nothing here yet. Type above and press Enter to add your first to-do.", sub_st)
         } else {
-            for todo in s.data.todos { if !todo.done { draw_todo_row(todo, mut v, t) } }
-            for todo in s.data.todos { if todo.done { draw_todo_row(todo, mut v, t) } }
+            for todo in s.data.todos { if !todo.done { draw_todo_row(todo, mut v, t, regular_face) } }
+            for todo in s.data.todos { if todo.done { draw_todo_row(todo, mut v, t, regular_face) } }
         }
     })
 }

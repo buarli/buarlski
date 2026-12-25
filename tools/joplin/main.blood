@@ -1,0 +1,180 @@
+namespace buarlski_joplin
+
+/// Shape written by `export.py` from Joplin's `database.sqlite` (notes ordered oldest first).
+@derive(std.Json)
+priv struct JoplinExport {
+    notes: Vec<JoplinNote> = [],
+    resources: Vec<JoplinResource> = [],
+}
+
+@derive(std.Json)
+priv struct JoplinNote {
+    title: str = "",
+    body: str = "",
+    notebook: str = "",
+    is_todo: u64 = 0,
+    todo_completed: u64 = 0,
+    updated_time: u64 = 0,
+}
+
+@derive(std.Json)
+priv struct JoplinResource {
+    id: str = "",
+    filename: str = "",
+    path: str = "",
+}
+
+@derive(Eq, Show, Copy)
+priv struct ImportStats {
+    notes: u64 = 0u64,
+    todos: u64 = 0u64,
+    done: u64 = 0u64,
+    copied: u64 = 0u64,
+    skipped: u64 = 0u64,
+}
+
+/// The main Joplin notebook keeps plain titles; notes from other notebooks get a "[Notebook] "
+/// prefix, because buarlski has one flat notes list and a single to-do list.
+const MAIN_NOTEBOOK: str = "normal list"
+
+/// Notes that hold credentials are deliberately not imported (the guest asked to ignore the
+/// GitHub token note). Any note titled "github token" or containing a GitHub `ghp_` token is skipped.
+priv fn is_secret_note(note: JoplinNote) -> bool {
+    note.title.trim() == "github token" || note.body.contains("ghp_")
+}
+
+priv fn prefixed_title(note: JoplinNote) -> str {
+    let raw: str = note.title.trim()
+    if note.notebook == "" || note.notebook == MAIN_NOTEBOOK {
+        return raw.clone()
+    }
+    let base: str = if raw.is_empty() { "(untitled)" } else { raw.clone() }
+    "[${note.notebook}] ${base}"
+}
+
+/// Copies Joplin resources into `<data dir>/resources/` and rewrites `:/<id>` links to their new
+/// absolute paths so image/file references in imported note bodies still point at real files.
+priv fn copy_resources(export: JoplinExport, data_dir: str) -> u64 needs { std.sys.Fs } {
+    if export.resources.len() == 0u64 { return 0u64 }
+    let res_dir: str = std.path.join(data_dir, "resources")
+    try {
+        std.sys.Fs.make_dir_all(res_dir)?
+    } catch {
+        std.sys.IoError { .. } => return 0u64
+    }
+    let copied: u64 = 0u64
+    for res in export.resources {
+        if res.path.is_empty() || res.filename.is_empty() { continue }
+        let bytes: Vec<u8> = try {
+            std.sys.Fs.read(res.path)?
+        } catch {
+            std.sys.IoError { .. } => continue,
+        }
+        let dst: str = std.path.join(res_dir, res.filename)
+        try {
+            std.sys.Fs.write(dst, bytes)?
+            copied += 1u64
+        } catch {
+            std.sys.IoError { .. } => continue,
+        }
+    }
+    copied
+}
+
+priv fn import_run(export_path: str, notes_path: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let raw: str = try {
+        std.sys.Fs.read_text(export_path)?
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("joplin-import: could not read $export_path")
+            return 1u8
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("joplin-import: $export_path is not valid UTF-8")
+            return 1u8
+        },
+    }
+    let export: JoplinExport = try {
+        std.json.decode<JoplinExport>(raw)?
+    } catch {
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("joplin-import: $export_path is not a Joplin export JSON file")
+            return 1u8
+        },
+    }
+    let data: buarlski.Data = try {
+        buarlski.load_data(notes_path)?
+    } catch {
+        buarlski.StoreError.Unreadable | buarlski.StoreError.Unwritable => {
+            std.sys.Stdio.eprintln("joplin-import: could not read $notes_path — fix or move that file first")
+            return 1u8
+        },
+    }
+    let data_dir: str = try {
+        std.path.parent(notes_path)?
+    } catch {
+        std.NotFound { .. } => {
+            std.sys.Stdio.eprintln("joplin-import: $notes_path needs a parent directory")
+            return 1u8
+        },
+    }
+    let stats: ImportStats = import_into(export, mut data, data_dir)
+    try {
+        buarlski.save_data(notes_path, data)?
+    } catch {
+        buarlski.StoreError.Unreadable | buarlski.StoreError.Unwritable => {
+            std.sys.Stdio.eprintln("joplin-import: could not write $notes_path")
+            return 1u8
+        },
+    }
+    let skipped_text: str = if stats.skipped > 0u64 { ", skipped ${stats.skipped} credential note(s)" } else { "" }
+    std.sys.Stdio.write_out("Imported ${stats.notes} notes and ${stats.todos} to-dos (${stats.done} done, ${stats.copied} resources${skipped_text}) into ${notes_path}\n") ?? ()
+    0u8
+}
+
+/// Merges the export into `data` (in place) and copies resources under `<data_dir>/resources/`.
+/// Exposed to the package's tests; `import_run` adds file reading, JSON decoding and saving.
+priv fn import_into(export: JoplinExport, mut data: buarlski.Data, data_dir: str) -> ImportStats needs { std.sys.Fs } {
+    let res_dir: str = std.path.join(data_dir, "resources")
+    let copied: u64 = copy_resources(export, data_dir)
+    let stats: ImportStats = ImportStats { copied: copied }
+    for note in export.notes {
+        if is_secret_note(note) {
+            stats.skipped += 1u64
+            continue
+        }
+        let title: str = prefixed_title(note)
+        let body: str = note.body.clone()
+        for res in export.resources {
+            let link: str = ":/${res.id}"
+            if body.contains(link) {
+                body = body.replace(link, std.path.join(res_dir, res.filename))
+            }
+        }
+        let _ = buarlski.create_note(mut data, buarlski.NoteInput { title: title.clone(), body: body })
+        stats.notes += 1u64
+        // Joplin to-dos also join buarlski's to-do list (title -> text, completed -> done); their
+        // full body stays available in the note copy above.
+        if note.is_todo == 1u64 {
+            let text: str = if title.is_empty() { "(untitled to-do)" } else { title.clone() }
+            let done: bool = note.todo_completed > 0u64
+            let _ = buarlski.create_todo(mut data, buarlski.TodoInput { text: text, done: done })
+            stats.todos += 1u64
+            if done { stats.done += 1u64 }
+        }
+    }
+    stats
+}
+
+/// `buarlski-joplin <joplin-export.json> <path/to/notes.json>`: merges a Joplin export into an
+/// existing buarlski database (existing notes, to-dos, ids and settings are kept).
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args: Vec<str> = std.os.args()
+        if args.len() < 2u64 {
+            std.sys.Stdio.eprintln("usage: buarlski-joplin <joplin-export.json> <notes.json>")
+            return 2u8
+        }
+        import_run(args[0], args[1])
+    }
+}
