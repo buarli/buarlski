@@ -35,6 +35,8 @@ test "config is sanitized before it is stored" {
         theme: "light",
         accent: "#abc",
         font: "serif",
+        notes_wallpaper: "dots",
+        todos_wallpaper: "glow",
         note_size: 21u64,
         spacing: "relaxed",
         width: "wide",
@@ -42,12 +44,15 @@ test "config is sanitized before it is stored" {
     })
     assert saved.theme == "light" && saved.accent == "#abc"
     assert saved.font == "serif" && saved.note_size == 21u64
+    assert saved.notes_wallpaper == "dots" && saved.todos_wallpaper == "glow"
     assert saved.spacing == "relaxed" && saved.width == "wide"
     assert saved.custom_css == "body { color: red }"
     let bad: Config = set_config(mut data, Config {
         theme: "neon",
         accent: "red",
         font: "comic",
+        notes_wallpaper: "stars",
+        todos_wallpaper: "lava",
         note_size: 2u64,
         spacing: "loose",
         width: "huge",
@@ -55,6 +60,7 @@ test "config is sanitized before it is stored" {
     })
     assert bad.theme == "dark" && bad.accent == "#e07a5f"
     assert bad.font == "libron" && bad.note_size == 13u64
+    assert bad.notes_wallpaper == "none" && bad.todos_wallpaper == "none"
     assert bad.spacing == "normal" && bad.width == "medium"
     assert data.config == bad
     let big: Config = set_config(mut data, Config { note_size: 999u64, font: "mono" })
@@ -75,6 +81,10 @@ test "config is sanitized before it is stored" {
     }
     let alias: Config = set_config(mut data, Config { theme: "capuccino" })
     assert alias.theme == "cappuccino"
+    for wallpaper in ["none", "dots", "grid", "lines", "glow"] {
+        let picked: Config = set_config(mut data, Config { notes_wallpaper: wallpaper.clone(), todos_wallpaper: wallpaper.clone() })
+        assert picked.notes_wallpaper == wallpaper && picked.todos_wallpaper == wallpaper
+    }
 }
 
 test "older config files pick up defaults for newer settings" {
@@ -82,6 +92,7 @@ test "older config files pick up defaults for newer settings" {
     assert legacy.theme == "paper" && legacy.accent == "#5b9bd5" && legacy.custom_css == "body{}"
     assert legacy.font == "libron" && legacy.note_size == 17u64
     assert legacy.spacing == "normal" && legacy.width == "medium"
+    assert legacy.notes_wallpaper == "none" && legacy.todos_wallpaper == "none"
 }
 
 test "todos are created, edited in place, cleared and removed" {

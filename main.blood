@@ -382,6 +382,8 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
                         theme: input.theme.clone(),
                         accent: input.accent.clone(),
                         font: input.font.clone(),
+                        notes_wallpaper: input.notes_wallpaper.clone(),
+                        todos_wallpaper: input.todos_wallpaper.clone(),
                         note_size: input.note_size,
                         spacing: input.spacing.clone(),
                         width: input.width.clone(),

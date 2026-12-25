@@ -14,6 +14,10 @@ pub struct Config {
     theme: str = "dark",
     accent: str = "#e07a5f",
     font: str = "libron",
+    /// Background pattern behind the notes editor/empty state: none, dots, grid, lines or glow.
+    notes_wallpaper: str = "none",
+    /// Background pattern behind the To-dos page (same options as `notes_wallpaper`).
+    todos_wallpaper: str = "none",
     note_size: u64 = 17,
     spacing: str = "normal",
     width: str = "medium",
@@ -125,11 +129,18 @@ priv fn valid_font(s: str) -> bool {
         || s == "sans" || s == "serif" || s == "mono"
 }
 
+/// Background wallpaper ids for the notes and to-dos pages.
+priv fn valid_wallpaper(s: str) -> bool {
+    s == "none" || s == "dots" || s == "grid" || s == "lines" || s == "glow"
+}
+
 /// Clamps untrusted settings to values the stylesheet understands.
 priv fn sanitize_config(c: Config) -> Config {
     let theme: str = if c.theme == "capuccino" { "cappuccino" } else if valid_theme(c.theme) { c.theme.clone() } else { "dark" }
     let accent: str = if valid_accent(c.accent) { c.accent.clone() } else { "#e07a5f" }
     let font: str = if valid_font(c.font) { c.font.clone() } else { "libron" }
+    let notes_wallpaper: str = if valid_wallpaper(c.notes_wallpaper) { c.notes_wallpaper.clone() } else { "none" }
+    let todos_wallpaper: str = if valid_wallpaper(c.todos_wallpaper) { c.todos_wallpaper.clone() } else { "none" }
     let note_size: u64 = if c.note_size < 13u64 { 13u64 } else if c.note_size > 28u64 { 28u64 } else { c.note_size }
     let spacing: str = if c.spacing == "compact" || c.spacing == "relaxed" { c.spacing.clone() } else { "normal" }
     let width: str = if c.width == "narrow" || c.width == "wide" { c.width.clone() } else { "medium" }
@@ -137,6 +148,8 @@ priv fn sanitize_config(c: Config) -> Config {
         theme: theme,
         accent: accent,
         font: font,
+        notes_wallpaper: notes_wallpaper,
+        todos_wallpaper: todos_wallpaper,
         note_size: note_size,
         spacing: spacing,
         width: width,

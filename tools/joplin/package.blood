@@ -1,6 +1,6 @@
 Package {
     name: "buarlski_joplin"
-    version: "0.6.1"
+    version: "0.7.0"
     entry: "buarlski_joplin.main"
     deps: [
         Dep { name: "buarlski", source: .Path { path: "../.." }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
