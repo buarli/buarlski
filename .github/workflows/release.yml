@@ -72,12 +72,18 @@ jobs:
           unzip -q -o /tmp/wgpu-native.zip -d "$HOME/.local/wgpu-native"
           test -f "$HOME/.local/wgpu-native/include/webgpu/webgpu.h"
           test -f "$HOME/.local/wgpu-native/lib/libwgpu_native.so"
+          # Blood confines external C headers to the package or system include directories, so
+          # install wgpu-native under /usr/local (pkg/ui already adds -I/usr/local/include and
+          # -L/usr/local/lib to its compile and link commands).
+          sudo mkdir -p /usr/local/include /usr/local/lib
+          sudo cp -r "$HOME/.local/wgpu-native/include/." /usr/local/include/
+          sudo cp "$HOME/.local/wgpu-native/lib/libwgpu_native.so" /usr/local/lib/
+          sudo ldconfig
           cat > "$HOME/.local/bin/wgpu-cc" <<'WRAPPER'
           #!/bin/bash
           # Compiler wrapper for Blood's pkg/ui on Linux: enables GNU inline asm (Blood passes
-          # -fno-gnu-inline-asm to external C), points at the unpacked wgpu-native headers/library,
-          # and records where the released archive and installed prefix keep libwgpu_native.so.
-          prefix="$HOME/.local/wgpu-native"
+          # -fno-gnu-inline-asm to external C) and records where the released archive and the
+          # installed prefix keep libwgpu_native.so.
           args=()
           inserted=0
           for a in "$@"; do
@@ -85,7 +91,7 @@ jobs:
             args+=("$a")
           done
           if [ "$inserted" -eq 0 ]; then args+=("-fgnu-inline-asm"); fi
-          exec clang-19 -DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$prefix/lib" \
+          exec clang-19 -DUI_LINUX_HAS_WGPU=1 \
             -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,'$ORIGIN/../lib/buarlski' "${args[@]}"
           WRAPPER
           chmod +x "$HOME/.local/bin/wgpu-cc"
@@ -105,7 +111,7 @@ jobs:
           stage="dist/$name"
           mkdir -p "$stage/fonts" "$stage/lib"
           cp buarlski buarlski-desktop README.md LICENSE "$stage/"
-          cp "$HOME/.local/wgpu-native/lib/libwgpu_native.so" "$stage/lib/"
+          cp /usr/local/lib/libwgpu_native.so "$stage/lib/"
           cp fonts/OFL.txt fonts/README.md "$stage/fonts/"
           # The bundled selftest drives the real UI headlessly, so no display is needed here.
           ( cd "$stage" && env -u LD_LIBRARY_PATH ./buarlski-desktop --selftest > /tmp/desktop-selftest.log 2>&1 )

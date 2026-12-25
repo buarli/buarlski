@@ -70,14 +70,28 @@ blood build buarlski.main -o buarlski
 
 The desktop app lives in its own workspace member under `desktop/` so the web app still builds and
 tests with nothing but Blood and Clang. On Linux the native UI needs Clang 19+, the development
-packages for Wayland, XCB, xkbcommon, FreeType, HarfBuzz and Fontconfig, and
-[wgpu-native](https://github.com/gfx-rs/wgpu-native) v29 (headers + `libwgpu_native.so`). Unpack a
-wgpu-native release (for example `wgpu-linux-x86_64-release.zip` from `v29.0.1.1`) to
-`~/.local/wgpu-native`, then create a compiler wrapper `~/.local/bin/wgpu-cc`:
+packages for Wayland, XCB, xkbcommon, FreeType, HarfBuzz and Fontconfig
+(`libwayland-dev libxcb1-dev libxcb-randr0-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev
+libfontconfig-dev` on Debian/Ubuntu), and [wgpu-native](https://github.com/gfx-rs/wgpu-native) v29
+(headers + `libwgpu_native.so`).
+
+Unpack a wgpu-native release (for example `wgpu-linux-x86_64-release.zip` from `v29.0.1.1`) to
+`~/.local/wgpu-native`, then install its headers and library into `/usr/local` — Blood confines
+external C headers to the package or system include directories, and `pkg/ui` already searches
+`/usr/local/include` and `/usr/local/lib`:
+
+```sh
+sudo cp -r ~/.local/wgpu-native/include/. /usr/local/include/
+sudo cp ~/.local/wgpu-native/lib/libwgpu_native.so /usr/local/lib/
+sudo ldconfig
+```
+
+Create a compiler wrapper `~/.local/bin/wgpu-cc` (Blood passes `-fno-gnu-inline-asm` to external
+C, but `pkg/ui` needs GNU inline asm, and the rpaths let the binary find the renderer library both
+in an extracted tarball and in `~/.local/bin`):
 
 ```sh
 #!/bin/bash
-prefix="$HOME/.local/wgpu-native"
 args=()
 inserted=0
 for a in "$@"; do
@@ -85,7 +99,7 @@ for a in "$@"; do
   args+=("$a")
 done
 if [ "$inserted" -eq 0 ]; then args+=("-fgnu-inline-asm"); fi
-exec clang -DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$prefix/lib" \
+exec clang -DUI_LINUX_HAS_WGPU=1 \
   -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,'$ORIGIN/../lib/buarlski' "${args[@]}"
 ```
 
@@ -94,9 +108,15 @@ Then build and try it (the bundled self-test needs no display):
 ```sh
 chmod +x ~/.local/bin/wgpu-cc
 BLOOD_CC=~/.local/bin/wgpu-cc blood build buarlski_desktop.main -o buarlski-desktop
-LD_LIBRARY_PATH="$HOME/.local/wgpu-native/lib" ./buarlski-desktop --selftest
-LD_LIBRARY_PATH="$HOME/.local/wgpu-native/lib" ./buarlski-desktop
+./buarlski-desktop --selftest
+./buarlski-desktop
 ```
+
+No root? Bind-mount the unpacked wgpu-native into `/usr/local` for the build instead, e.g.
+`bwrap --bind / / --dev /dev --proc /proc --bind ~/.local/wgpu-native/include /usr/local/include
+--bind ~/.local/wgpu-native/lib /usr/local/lib --chdir "$PWD" env BLOOD_CC=~/.local/bin/wgpu-cc
+blood build buarlski_desktop.main -o buarlski-desktop`, and run it with
+`LD_LIBRARY_PATH=~/.local/wgpu-native/lib`.
 
 Other desktop operating systems use Blood's own platform hosts (macOS, Windows); the release
 workflow currently packages Linux builds only.
@@ -298,7 +318,7 @@ Enter, shortcuts, persistence, theme toggle) without opening a window:
 
 ```sh
 BLOOD_CC=~/.local/bin/wgpu-cc blood build buarlski_desktop.main -o buarlski-desktop
-LD_LIBRARY_PATH="$HOME/.local/wgpu-native/lib" ./buarlski-desktop --selftest
+./buarlski-desktop --selftest
 ```
 
 Releases are automated: pushing a tag like `v0.3.0` runs
