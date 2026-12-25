@@ -40,7 +40,6 @@ Options:
 ```sh
 sh install.sh --version v0.3.0   # pick a specific release
 sh install.sh --dir ~/bin        # install somewhere else (library goes to <parent>/lib/buarlski)
-sh install.sh --lib-dir DIR      # put libwgpu_native.so somewhere else
 ```
 
 The web binary needs glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, Fedora 35+). The desktop app

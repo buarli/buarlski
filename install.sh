@@ -1,15 +1,14 @@
 #!/bin/sh
 # Install prebuilt buarlski binaries (web app + native desktop app) from GitHub releases.
 #
-# Usage: sh install.sh [--version TAG] [--dir DIR] [--lib-dir DIR] [--repo OWNER/REPO]
+# Usage: sh install.sh [--version TAG] [--dir DIR] [--repo OWNER/REPO]
 #
-# Environment variables: BUARLSKI_VERSION, BUARLSKI_INSTALL_DIR, BUARLSKI_LIB_DIR, BUARLSKI_REPO
+# Environment variables: BUARLSKI_VERSION, BUARLSKI_INSTALL_DIR, BUARLSKI_REPO
 set -eu
 
 REPO="${BUARLSKI_REPO:-buarli/buarlski}"
 VERSION="${BUARLSKI_VERSION:-latest}"
 INSTALL_DIR="${BUARLSKI_INSTALL_DIR:-$HOME/.local/bin}"
-LIB_DIR="${BUARLSKI_LIB_DIR:-$(dirname "$INSTALL_DIR")/lib/buarlski}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'buarlski-install: %s\n' "$*" >&2; exit 1; }
@@ -18,12 +17,12 @@ usage() {
   cat <<'EOF'
 usage: install.sh [options]
   --version TAG      Release tag to install, e.g. v0.3.0 (default: latest)
-  --dir DIR          Directory for the buarlski and buarlski-desktop binaries (default: $HOME/.local/bin)
-  --lib-dir DIR      Directory for the desktop renderer library (default: <parent of --dir>/lib/buarlski)
+  --dir DIR          Directory for the buarlski and buarlski-desktop binaries (default: $HOME/.local/bin);
+                     the desktop renderer library goes to <parent of DIR>/lib/buarlski
   --repo OWNER/REPO  GitHub repository (default: buarli/buarlski)
   -h, --help         Show this help
 
-Environment: BUARLSKI_VERSION, BUARLSKI_INSTALL_DIR, BUARLSKI_LIB_DIR, BUARLSKI_REPO
+Environment: BUARLSKI_VERSION, BUARLSKI_INSTALL_DIR, BUARLSKI_REPO
 EOF
 }
 
@@ -33,14 +32,14 @@ while [ $# -gt 0 ]; do
     --version=*) VERSION=${1#*=}; shift ;;
     --dir) [ $# -ge 2 ] || die "--dir needs a value"; INSTALL_DIR=$2; shift 2 ;;
     --dir=*) INSTALL_DIR=${1#*=}; shift ;;
-    --lib-dir) [ $# -ge 2 ] || die "--lib-dir needs a value"; LIB_DIR=$2; shift 2 ;;
-    --lib-dir=*) LIB_DIR=${1#*=}; shift ;;
     --repo) [ $# -ge 2 ] || die "--repo needs a value"; REPO=$2; shift 2 ;;
     --repo=*) REPO=${1#*=}; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option: $1 (try --help)" ;;
   esac
 done
+# The desktop binary's rpath looks for its renderer at <dir of binary>/../lib/buarlski.
+LIB_DIR="$(dirname "$INSTALL_DIR")/lib/buarlski"
 
 say_os=$(uname -s)
 say_arch=$(uname -m)
