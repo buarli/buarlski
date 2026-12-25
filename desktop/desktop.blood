@@ -750,9 +750,9 @@ priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk:
 priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     let (regular_face, bold_face) = font_faces(s.data.config.font)
     let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, ui.FACE_BOLD), color: .Some(t.text) })
-    let empty_heading_st = v.style(ui.Style { font: ui.Font.sized(30.0, bold_face), color: .Some(t.text) })
+    let empty_heading_st = v.style(ui.Style { font: ui.Font.aligned(30.0, bold_face, .Center), color: .Some(t.text) })
     let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_REGULAR), color: .Some(t.muted) })
-    let empty_sub_st = v.style(ui.Style { font: ui.Font.sized(15.0, regular_face), color: .Some(t.muted) })
+    let empty_sub_st = v.style(ui.Style { font: ui.Font.aligned(15.0, regular_face, .Center), color: .Some(t.muted) })
     let label_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(t.muted) })
     let input_st = v.style(ui.Style {
         pad: ui.Insets.xy(10.0, 6.0),
@@ -784,9 +784,18 @@ priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
             v.text_box("hint", "Changes save automatically to the same notes.json as the web app. This native build edits one line at a time; use the web app for long-form notes. To-dos live under “To-dos” in the sidebar.", .Fill, .Hug, sub_st)
         }
         .None => {
+            // Every line is its own Hug-width text inside a centered column, so the heading, the
+            // caption and the button share the exact same horizontal centre at any window width
+            // (no wrapped lines drifting left and no truncated caption).
             v.col("empty", ui.Box { h: .Fill, gap: 12.0, align: .Center, justify: .Center }, |mut v| {
-                v.text("big", "A quieter place for your thoughts.", empty_heading_st)
-                v.text("sub", "Simple notes that stay on your computer.", empty_sub_st)
+                v.col("empty-copy", ui.Box { gap: 4.0, align: .Center }, |mut v| {
+                    v.text("big-1", "A quieter place", empty_heading_st)
+                    v.text("big-2", "for your thoughts.", empty_heading_st)
+                })
+                v.col("empty-sub", ui.Box { gap: 3.0, align: .Center }, |mut v| {
+                    v.text("sub-1", "Simple notes that stay", empty_sub_st)
+                    v.text("sub-2", "on your computer.", empty_sub_st)
+                })
                 draw_primary(mut v, "first-note", "Create your first note", .Hug, 42.0, t, move DesktopMsg.NewNote, true)
             })
         }
