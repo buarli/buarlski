@@ -9,7 +9,7 @@ Written in [Blood](https://github.com/anomalyco/blood) as one ~1 MB web binary p
 - **Simple editor** — title, body, autosave, search, newest first, keyboard shortcuts.
 - **To-do lists** — a second list beside your notes: add, check off, delete, clear completed, search, with a progress bar. Notes and to-dos live in the same file and browser tab.
 - **Native desktop app** — `buarlski-desktop` is a real Blood `pkg/ui` window (no browser, no Electron) that opens the same `notes.json`, so you can switch between the web and desktop views freely. The installer adds a launcher entry and icon, so it shows up in app launchers such as Quickshell, rofi, wofi, GNOME and KDE.
-- **A theme page worth visiting** — 13 hand-tuned themes (Buarlski Dark/Light, Tokyo Night, Cappuccino, Catppuccin Mocha, Nord, Dracula, Gruvbox Dark, Everforest, Rosé Pine, Rosé Pine Dawn, Solarized Light, Paper) with live previews, any accent colour, text size, line spacing, page width, raw custom CSS, and eight note fonts. Works in the web app; the desktop app switches its palette and accent from the same page.
+- **A theme page worth visiting** — 25 hand-tuned themes, including T3 Code Dark/Soft/Light/Soft Light (near-black neutrals + electric blue), Tokyo Night, Cappuccino, Catppuccin Mocha/Latte, Nord, Dracula, Gruvbox Dark/Light, Everforest, Rosé Pine/Dawn, One Dark, GitHub Dark/Light, Monokai, Kanagawa, Carbon and Solarized Light, with live previews, any accent colour, text size, line spacing, page width, raw custom CSS, and eight note fonts. Works in the web app; the desktop app switches its palette, accent and note font from the same page.
 - **Bundled fonts** — [Libron](https://github.com/nicoverbruggen/libron), [Departure Mono](https://departuremono.com), JetBrains Mono, Fraunces and Atkinson Hyperlegible ship inside the binary, so notes look the same everywhere with no web-font CDN.
 - **Smooth by default** — eased transitions for theme changes, list switches, checkboxes, buttons and dialogs, plus full `prefers-reduced-motion` support.
 - **Tiny and fast** — the web app embeds the whole UI and HTTP server; nothing to install besides glibc. The desktop app is a single ~1.6 MB binary plus the wgpu-native renderer library.
@@ -41,7 +41,7 @@ The installer downloads the latest release for your architecture, verifies its S
 Options:
 
 ```sh
-sh install.sh --version v0.4.0   # pick a specific release
+sh install.sh --version v0.5.0   # pick a specific release
 sh install.sh --dir ~/bin        # install somewhere else (library goes to <parent>/lib/buarlski)
 ```
 
@@ -160,12 +160,18 @@ apps re-read the file before every change and apply only their own edit on top, 
 the other one are kept.
 
 Click **Themes** in the sidebar footer (or start it with `buarlski-desktop --themes`) to open the
-desktop **Themes & fonts** page: theme cards painted in their own palettes, accent swatches and the
-note-font picker. Theme and accent apply to the desktop window instantly; the font choice is saved
-to the shared settings and styles notes in the web app (the desktop window keeps the system UI
-font). All 13 themes from the web gallery are available on the desktop too.
+desktop **Themes & fonts** page: accent swatches and font chips (each drawn in its own font) stay
+at the top, with all 25 theme cards painted in their own palettes scrolling below. Every click
+applies and saves instantly — there is no separate apply step after **Done**.
+
+The desktop app embeds TTF/OTF copies of the bundled fonts (decoded into `desktop-fonts/` inside the
+data directory and registered with FreeType at startup), so the font you pick really is used for
+note titles, note text, the notes list and the empty-state heading. The selected font is shared
+with the web app through `notes.json`.
 
 ![buarlski desktop app](docs/desktop.png)
+
+![buarlski desktop themes and fonts page](docs/desktop-themes.png)
 
 The desktop build edits one line at a time per field (the newline-free title/body fields of the
 current `pkg/ui` toolkit); use the web app for long multi-paragraph notes. Both views share the
@@ -235,22 +241,32 @@ web app — no desktop app required.
 
 ### Themes
 
-13 palettes, grouped into dark and light. Picking a theme also switches to its signature accent;
+25 palettes, grouped into dark and light. Picking a theme also switches to its signature accent;
 the accent dots and colour picker below can override it afterwards.
 
 | Dark | Light |
 | --- | --- |
 | Buarlski Dark (`dark`) | Buarlski Light (`light`) |
+| **T3 Code Dark** (`t3-dark`) | **T3 Code Light** (`t3-light`) |
+| **T3 Code Soft** (`t3-soft`) | **T3 Code Soft Light** (`t3-light-soft`) |
 | Tokyo Night (`tokyo-night`) | Paper (`paper`) |
 | Catppuccin Mocha (`catppuccin-mocha`) | Cappuccino (`cappuccino`) |
 | Nord (`nord`) | Rosé Pine Dawn (`rose-pine-dawn`) |
 | Dracula (`dracula`) | Solarized Light (`solarized-light`) |
-| Gruvbox Dark (`gruvbox`) | |
-| Everforest (`everforest`) | |
-| Rosé Pine (`rose-pine`) | |
+| Gruvbox Dark (`gruvbox`) | GitHub Light (`github-light`) |
+| Everforest (`everforest`) | Catppuccin Latte (`catppuccin-latte`) |
+| Rosé Pine (`rose-pine`) | Gruvbox Light (`gruvbox-light`) |
+| One Dark (`one-dark`) | |
+| GitHub Dark (`github-dark`) | |
+| Monokai (`monokai`) | |
+| Kanagawa (`kanagawa`) | |
+| Carbon (`carbon`) | |
 
-`capuccino` is accepted as an alias for `cappuccino`. Each card shows a miniature preview of the
-theme's background, sidebar, text and accent colours before you pick it.
+The **T3 Code** themes mirror the neutral near-black / white palette and electric-blue (`#009fff`)
+accent of T3 Code / Pierre: `t3-dark` uses `#0a0a0a` content on `#171717` panels with `#fafafa`
+text; `t3-soft` is the softer gray variant with `#69b1ff`; `t3-light` and `t3-light-soft` are the
+bright neutral counterparts. `capuccino` is accepted as an alias for `cappuccino`. Each card shows
+a miniature preview of the theme's background, sidebar, text and accent colours before you pick it.
 
 ### Note fonts
 
@@ -267,8 +283,10 @@ Eight choices, picked from preview cards rendered in each font:
 | `serif` | System Serif | your OS serif |
 | `mono` | System Mono | your OS monospace |
 
-All five bundled families are WOFF2 files embedded in the binary and served from `/fonts/...`; see
-[`fonts/README.md`](fonts/README.md) for versions, byte counts and licenses.
+All five bundled families are embedded in the app: the web app serves WOFF2 files from `/fonts/...`
+and the desktop app registers TTF/OTF copies with FreeType, so the chosen font applies to note
+titles and text in both apps. See [`fonts/README.md`](fonts/README.md) for versions, byte counts and
+licenses.
 
 ### Reading comfort
 
@@ -309,12 +327,16 @@ For example:
 .title-input { letter-spacing: -0.02em; }
 ```
 
-### Animations
+### Animations and feedback
 
 Colours cross-fade when you switch theme or accent, views slide/fade in when switching between
-Notes and To-dos, theme and font cards lift on hover and stagger into view, checkboxes pop when
-ticked, and buttons, dialogs and toasts use the same eased timing. Everything is plain CSS and
-respects `prefers-reduced-motion: reduce`, which turns animations and smooth scrolling off.
+Notes and To-dos, and changing the note font cross-fades the editor text (and animates the picked
+font card) instead of snapping. Theme and font cards lift on hover and stagger into view,
+checkboxes pop when ticked, buttons, dialogs and toasts use the same eased timing, and press
+feedback is immediate with the pointer cursor shown on every clickable control. The desktop app
+shows hand cursors over buttons, an I-beam over text fields and distinct pressed colours on every
+control. The web animations are plain CSS and respect `prefers-reduced-motion: reduce`, which turns
+animations and smooth scrolling off.
 
 ## Keyboard shortcuts
 
@@ -361,7 +383,8 @@ The repository is a small Blood workspace: the web app at the root and the nativ
 | `fonts.blood` | embedded WOFF2 payloads for the five bundled font families |
 | `fonts/` | font licenses, notes and regeneration steps |
 | `store_tests.blood`, `app_tests.blood` | unit tests and in-memory HTTP tests |
-| `desktop/desktop.blood` | native `pkg/ui` window: layout, drawing, theme page, message handling |
+| `desktop/desktop.blood` | native `pkg/ui` window: layout, drawing, theme page, fonts, pointer cursor, message handling |
+| `desktop/fontdata.blood` | embedded TTF/OTF copies of the bundled fonts for FreeType |
 | `desktop/selftest.blood` | headless end-to-end UI self-test (`buarlski-desktop --selftest`) |
 | `packaging/buarlski.desktop`, `packaging/buarlski.svg` | launcher entry and icon shipped in releases |
 | `workspace.blood` | workspace members (`.`, `desktop`) and http capability grants |
@@ -381,9 +404,11 @@ Enter, shortcuts, persistence, cross-app merges, theme page picks) without openi
 ```sh
 BLOOD_CC=~/.local/bin/wgpu-cc blood build buarlski_desktop.main -o buarlski-desktop
 ./buarlski-desktop --selftest
+# Optional: render one frame offscreen (no OS window) to a PNG, e.g. the theme page
+BUARLSKI_DATA=/tmp/buarlski-shot ./buarlski-desktop --themes --screenshot /tmp/themes.png
 ```
 
-Releases are automated: pushing a tag like `v0.4.0` runs
+Releases are automated: pushing a tag like `v0.5.0` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks and tests the code,
 builds the web app plus the desktop app (with Clang 19 and wgpu-native v29) for Linux x86-64 and
 arm64, smoke-runs the desktop self-test from the staged archive, and publishes the tarballs with

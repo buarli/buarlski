@@ -919,6 +919,10 @@ kbd {
   #reset-settings { padding: 0 8px; }
 }
 .new-btn:disabled { opacity: 0.6; cursor: default; }
+/* Pointer cursor on every clickable control. */
+button, [role="button"], label.pick, .note-item, .todo-check, .todo-del, .dot, .theme-card, .font-card { cursor: pointer; }
+button:disabled { cursor: default; }
+
 /* ---------------------------------------------------------------- smoother motion */
 html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
   transition: background-color 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.36s ease, outline-color 0.36s ease, fill 0.36s ease, stroke 0.36s ease !important;
@@ -962,6 +966,12 @@ html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
 .toast { animation: toast-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .toast.out { animation: toast-out 0.2s ease-in both; }
 .empty-inner { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes font-swap { from { opacity: 0.15; transform: translateY(5px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+.editor.font-swap .title, .editor.font-swap .body { animation: font-swap 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes font-pick { from { opacity: 0.25; transform: translateY(4px); filter: blur(1.5px); } to { opacity: 1; transform: none; filter: none; } }
+.font-card.selected .font-preview { animation: font-pick 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* Press feedback should feel instant: shorten the transition while a control is held down. */
+.btn:active, .new-btn:active, .icon-btn:active, .mode-tab:active, .chip:active, .theme-card:active, .font-card:active, .todo-del:active, .todo-check:active, .dot:active, .note-item:active, .todo-text:active { transition-duration: 60ms !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
@@ -999,7 +1009,31 @@ const APP_JS: str = r##"(() => {
     { id: 'rose-pine-dawn', label: 'Rosé Pine Dawn', kind: 'light', accent: '#907aa9',
       colors: { bg: '#faf4ed', bgSoft: '#fffaf3', panel: '#f2e9e1', panel2: '#e9dfd6', text: '#575279', muted: '#797593', faint: '#9893a5', border: '#dfdad9', hover: 'rgba(87, 82, 121, 0.06)', shadow: 'rgba(87, 82, 121, 0.15)' } },
     { id: 'solarized-light', label: 'Solarized Light', kind: 'light', accent: '#268bd2',
-      colors: { bg: '#fdf6e3', bgSoft: '#fbf3df', panel: '#eee8d5', panel2: '#e4ddc8', text: '#586e75', muted: '#7d9198', faint: '#93a1a1', border: '#e0d8c3', hover: 'rgba(38, 139, 210, 0.07)', shadow: 'rgba(60, 50, 20, 0.15)' } }
+      colors: { bg: '#fdf6e3', bgSoft: '#fbf3df', panel: '#eee8d5', panel2: '#e4ddc8', text: '#586e75', muted: '#7d9198', faint: '#93a1a1', border: '#e0d8c3', hover: 'rgba(38, 139, 210, 0.07)', shadow: 'rgba(60, 50, 20, 0.15)' } },
+    { id: 't3-dark', label: 'T3 Code Dark', kind: 'dark', accent: '#009fff',
+      colors: { bg: '#0a0a0a', bgSoft: '#101010', panel: '#171717', panel2: '#1d1d1d', text: '#fafafa', muted: '#a3a3a3', faint: '#737373', border: '#262626', hover: 'rgba(0, 159, 255, 0.10)', shadow: 'rgba(0, 0, 0, 0.55)' } },
+    { id: 't3-soft', label: 'T3 Code Soft', kind: 'dark', accent: '#69b1ff',
+      colors: { bg: '#171717', bgSoft: '#1b1b1b', panel: '#101010', panel2: '#262626', text: '#d4d4d4', muted: '#8a8a8a', faint: '#525252', border: '#2c2c2c', hover: 'rgba(105, 177, 255, 0.12)', shadow: 'rgba(0, 0, 0, 0.5)' } },
+    { id: 'github-dark', label: 'GitHub Dark', kind: 'dark', accent: '#58a6ff',
+      colors: { bg: '#0d1117', bgSoft: '#161b22', panel: '#161b22', panel2: '#21262d', text: '#e6edf3', muted: '#8b949e', faint: '#6e7681', border: '#30363d', hover: 'rgba(88, 166, 255, 0.09)', shadow: 'rgba(1, 4, 9, 0.55)' } },
+    { id: 'one-dark', label: 'One Dark', kind: 'dark', accent: '#61afef',
+      colors: { bg: '#282c34', bgSoft: '#2c313a', panel: '#21252b', panel2: '#3a3f4b', text: '#abb2bf', muted: '#8f96a3', faint: '#5c6370', border: '#3e4451', hover: 'rgba(97, 175, 239, 0.09)', shadow: 'rgba(0, 0, 0, 0.45)' } },
+    { id: 'monokai', label: 'Monokai', kind: 'dark', accent: '#a6e22e',
+      colors: { bg: '#272822', bgSoft: '#2e2f28', panel: '#1e1f1c', panel2: '#3e3d32', text: '#f8f8f2', muted: '#bfbfb0', faint: '#75715e', border: '#49483e', hover: 'rgba(166, 226, 46, 0.08)', shadow: 'rgba(0, 0, 0, 0.45)' } },
+    { id: 'kanagawa', label: 'Kanagawa', kind: 'dark', accent: '#7e9cd8',
+      colors: { bg: '#1f1f28', bgSoft: '#23232d', panel: '#16161d', panel2: '#2a2a37', text: '#dcd7ba', muted: '#b4b2a0', faint: '#727169', border: '#363646', hover: 'rgba(126, 156, 216, 0.09)', shadow: 'rgba(0, 0, 0, 0.5)' } },
+    { id: 'carbon', label: 'Carbon', kind: 'dark', accent: '#78a9ff',
+      colors: { bg: '#161616', bgSoft: '#1c1c1c', panel: '#262626', panel2: '#393939', text: '#f4f4f4', muted: '#a8a8a8', faint: '#6f6f6f', border: '#393939', hover: 'rgba(120, 169, 255, 0.09)', shadow: 'rgba(0, 0, 0, 0.5)' } },
+    { id: 't3-light', label: 'T3 Code Light', kind: 'light', accent: '#009fff',
+      colors: { bg: '#ffffff', bgSoft: '#fafafa', panel: '#f5f5f5', panel2: '#ededed', text: '#0a0a0a', muted: '#525252', faint: '#8a8a8a', border: '#e5e5e5', hover: 'rgba(0, 159, 255, 0.07)', shadow: 'rgba(0, 0, 0, 0.12)' } },
+    { id: 't3-light-soft', label: 'T3 Code Soft Light', kind: 'light', accent: '#009fff',
+      colors: { bg: '#ffffff', bgSoft: '#fafafa', panel: '#f7f7f7', panel2: '#f0f0f0', text: '#262626', muted: '#6b6b6b', faint: '#a3a3a3', border: '#ededed', hover: 'rgba(0, 159, 255, 0.06)', shadow: 'rgba(0, 0, 0, 0.10)' } },
+    { id: 'github-light', label: 'GitHub Light', kind: 'light', accent: '#0969da',
+      colors: { bg: '#ffffff', bgSoft: '#f6f8fa', panel: '#f6f8fa', panel2: '#eaeef2', text: '#1f2328', muted: '#59636e', faint: '#818b98', border: '#d1d9e0', hover: 'rgba(9, 105, 218, 0.07)', shadow: 'rgba(31, 35, 40, 0.14)' } },
+    { id: 'catppuccin-latte', label: 'Catppuccin Latte', kind: 'light', accent: '#8839ef',
+      colors: { bg: '#eff1f5', bgSoft: '#e6e9ef', panel: '#e6e9ef', panel2: '#ccd0da', text: '#4c4f69', muted: '#6c6f85', faint: '#8c8fa1', border: '#bcc0cc', hover: 'rgba(136, 57, 239, 0.07)', shadow: 'rgba(76, 79, 105, 0.16)' } },
+    { id: 'gruvbox-light', label: 'Gruvbox Light', kind: 'light', accent: '#d65d0e',
+      colors: { bg: '#fbf1c7', bgSoft: '#fdf6d8', panel: '#f2e5bc', panel2: '#ebdbb2', text: '#3c3836', muted: '#665c54', faint: '#928374', border: '#d5c4a1', hover: 'rgba(175, 58, 3, 0.06)', shadow: 'rgba(60, 56, 54, 0.16)' } }
   ];
   const THEME_BY_ID = {};
   for (const theme of THEMES) THEME_BY_ID[theme.id] = theme;
@@ -1119,6 +1153,7 @@ const APP_JS: str = r##"(() => {
     settingsDraft: null,
     settingsSaving: false,
     configWriter: Promise.resolve(),
+    fontSwapPending: false,
     loading: false,
     creating: false,
     deleting: false,
@@ -1231,7 +1266,24 @@ const APP_JS: str = r##"(() => {
   }
 
   let themeFadeTimer = 0;
+  let fontSwapTimer = 0;
   let lastPaintKey = '';
+
+  /// Briefly cross-fades note text when its font changes (class restarts the CSS animation).
+  /// If the editor is hidden (To-dos mode, empty state), the swap waits until a note is shown.
+  function playFontSwap() {
+    if (!els.editor) return;
+    if (els.editor.hidden) {
+      state.fontSwapPending = true;
+      return;
+    }
+    state.fontSwapPending = false;
+    els.editor.classList.remove('font-swap');
+    void els.editor.offsetWidth;
+    els.editor.classList.add('font-swap');
+    clearTimeout(fontSwapTimer);
+    fontSwapTimer = setTimeout(() => els.editor.classList.remove('font-swap'), 560);
+  }
 
   function applyConfig(config) {
     const c = normalizeConfig(config);
@@ -1924,6 +1976,7 @@ const APP_JS: str = r##"(() => {
     els.title.value = d.title;
     els.body.value = d.body;
     showEditorView();
+    if (state.fontSwapPending) playFontSwap();
     els.doc.scrollTop = 0;
     autoGrow();
     updateMeta();
@@ -2257,10 +2310,12 @@ const APP_JS: str = r##"(() => {
 
   function cancelSettings() {
     if (state.settingsSaving) return;
+    const previewedFont = state.settingsDraft ? normalizeConfig(state.settingsDraft).font : state.config.font;
     state.settingsDraft = null;
     applyConfig(state.config);
     updateThemeButton();
     if (els.settings.open) els.settings.close();
+    if (previewedFont !== state.config.font) playFontSwap();
   }
 
   async function saveSettings() {
@@ -2272,12 +2327,14 @@ const APP_JS: str = r##"(() => {
     btn.disabled = true;
     btn.textContent = 'Saving…';
     try {
+      const fontChanged = state.config.font !== normalizeConfig(draft).font;
       const saved = await queueConfigWrite(configPayload(draft));
       state.config = normalizeConfig(saved);
       state.settingsDraft = null;
       applyConfig(state.config);
       updateThemeButton();
       if (els.settings.open) els.settings.close();
+      if (fontChanged) playFontSwap();
       toast('Theme saved');
     } catch (err) {
       console.warn('buarlski: config save failed', err);

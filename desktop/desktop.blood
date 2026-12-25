@@ -51,6 +51,112 @@ priv fn todo_input_id() -> ui.Id {
     main_id().child("add").child("todo-input")
 }
 
+// ------------------------------------------------------------------ fonts & pointer cursor
+
+// Face slots registered on the live window at startup (`UI_FACE_USER`..255): regular + bold per
+// bundled family, plus a system serif pair. `mono` uses the built-in FACE_MONO, `sans` the built-in
+// system UI faces.
+const FACE_LIBRON: u8 = 16u8
+const FACE_LIBRON_BOLD: u8 = 17u8
+const FACE_DEPARTURE: u8 = 18u8
+const FACE_DEPARTURE_BOLD: u8 = 19u8
+const FACE_JETBRAINS: u8 = 20u8
+const FACE_JETBRAINS_BOLD: u8 = 21u8
+const FACE_FRAUNCES: u8 = 22u8
+const FACE_FRAUNCES_BOLD: u8 = 23u8
+const FACE_ATKINSON: u8 = 24u8
+const FACE_ATKINSON_BOLD: u8 = 25u8
+const FACE_SERIF: u8 = 26u8
+const FACE_SERIF_BOLD: u8 = 27u8
+
+/// Regular and bold face slots for a config font id (libron is the default).
+priv fn font_faces(id: str) -> (u8, u8) {
+    if id == "departure" { (FACE_DEPARTURE, FACE_DEPARTURE_BOLD) }
+    else if id == "jetbrains" { (FACE_JETBRAINS, FACE_JETBRAINS_BOLD) }
+    else if id == "fraunces" { (FACE_FRAUNCES, FACE_FRAUNCES_BOLD) }
+    else if id == "atkinson" { (FACE_ATKINSON, FACE_ATKINSON_BOLD) }
+    else if id == "serif" { (FACE_SERIF, FACE_SERIF_BOLD) }
+    else if id == "mono" { (ui.FACE_MONO, ui.FACE_MONO) }
+    else if id == "sans" { (ui.FACE_REGULAR, ui.FACE_BOLD) }
+    else { (FACE_LIBRON, FACE_LIBRON_BOLD) }
+}
+
+priv fn write_font_file(dir: str, name: str, encoded: str) -> bool needs { std.sys.Fs } {
+    let path: str = std.path.join(dir, name)
+    let raw: Vec<u8> = std.bytes.of_str(encoded)
+    let decoded: Vec<u8> = try {
+        std.enc.base64_decode_vec(raw.view_of(), std.enc.Base64.Standard)?
+    } catch {
+        std.Malformed { .. } => return false,
+    }
+    try {
+        std.sys.Fs.write(path, decoded)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+/// Decodes the bundled desktop fonts into `dir` (inside the data directory) so the native window
+/// can register them with FreeType. Returns false when any file could not be written.
+priv fn extract_fonts(dir: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+    } catch {
+        std.sys.IoError { .. } => return false,
+    }
+    let ok: bool = true
+    ok = write_font_file(dir, "libron-regular.ttf", DESKTOP_FONT_LIBRON_REGULAR_B64) && ok
+    ok = write_font_file(dir, "libron-bold.ttf", DESKTOP_FONT_LIBRON_BOLD_B64) && ok
+    ok = write_font_file(dir, "departure-mono-regular.otf", DESKTOP_FONT_DEPARTURE_REGULAR_B64) && ok
+    ok = write_font_file(dir, "jetbrains-mono-regular.ttf", DESKTOP_FONT_JETBRAINS_REGULAR_B64) && ok
+    ok = write_font_file(dir, "jetbrains-mono-bold.ttf", DESKTOP_FONT_JETBRAINS_BOLD_B64) && ok
+    ok = write_font_file(dir, "fraunces-regular.ttf", DESKTOP_FONT_FRAUNCES_REGULAR_B64) && ok
+    ok = write_font_file(dir, "fraunces-bold.ttf", DESKTOP_FONT_FRAUNCES_BOLD_B64) && ok
+    ok = write_font_file(dir, "atkinson-regular.ttf", DESKTOP_FONT_ATKINSON_REGULAR_B64) && ok
+    ok = write_font_file(dir, "atkinson-bold.ttf", DESKTOP_FONT_ATKINSON_BOLD_B64) && ok
+    ok
+}
+
+/// Binds the bundled font files and a system serif fallback to the window's face slots.
+priv fn register_fonts(mut sh: ui.Window, dir: str) -> bool needs { ui.WindowHost } {
+    let ok: bool = true
+    ok = sh.font(FACE_LIBRON, std.path.join(dir, "libron-regular.ttf"), 1u8) && ok
+    ok = sh.font(FACE_LIBRON_BOLD, std.path.join(dir, "libron-bold.ttf"), 3u8) && ok
+    ok = sh.font(FACE_DEPARTURE, std.path.join(dir, "departure-mono-regular.otf"), 1u8) && ok
+    ok = sh.font(FACE_DEPARTURE_BOLD, std.path.join(dir, "departure-mono-regular.otf"), 3u8) && ok
+    ok = sh.font(FACE_JETBRAINS, std.path.join(dir, "jetbrains-mono-regular.ttf"), 1u8) && ok
+    ok = sh.font(FACE_JETBRAINS_BOLD, std.path.join(dir, "jetbrains-mono-bold.ttf"), 3u8) && ok
+    ok = sh.font(FACE_FRAUNCES, std.path.join(dir, "fraunces-regular.ttf"), 1u8) && ok
+    ok = sh.font(FACE_FRAUNCES_BOLD, std.path.join(dir, "fraunces-bold.ttf"), 3u8) && ok
+    ok = sh.font(FACE_ATKINSON, std.path.join(dir, "atkinson-regular.ttf"), 1u8) && ok
+    ok = sh.font(FACE_ATKINSON_BOLD, std.path.join(dir, "atkinson-bold.ttf"), 3u8) && ok
+    // System serif via fontconfig family names; if the family is missing the slot falls back to sans.
+    let _ = sh.font(FACE_SERIF, "DejaVu Serif", 1u8)
+    let _ = sh.font(FACE_SERIF_BOLD, "DejaVu Serif", 3u8)
+    ok
+}
+
+/// Pointer shape for whatever control is under the pointer: hand over buttons and switches,
+/// I-beam over text fields, arrow elsewhere.
+priv fn cursor_for<Msg>(w: ui.Scene<Msg>) -> ui.PointerCursor {
+    let id: ui.Id = ui.Scene.hovered(w)
+    if id.is_none() { return ui.PointerCursor.Default }
+    match w.a11y.node(id) {
+        .Some(node) => match node.role {
+            ui.engine.Role.Button => ui.PointerCursor.Pointer,
+            ui.engine.Role.Switch => ui.PointerCursor.Pointer,
+            ui.engine.Role.TextField => ui.PointerCursor.Text,
+            _ => ui.PointerCursor.Default,
+        },
+        .None => ui.PointerCursor.Default,
+    }
+}
+
+priv fn update_cursor<Msg>(mut sh: ui.Window, w: ui.Scene<Msg>) needs { ui.WindowHost } {
+    let _ = sh.set_cursor(cursor_for(w))
+}
+
 // ------------------------------------------------------------------ state helpers
 
 priv fn desktop_title(note: buarlski.Note) -> str {
@@ -315,14 +421,15 @@ priv fn accent_color(hex: str) -> ui.Color {
 }
 
 // Theme gallery (keep ids in sync with `valid_theme` in store.blood and `THEMES` in web.blood).
-const DESKTOP_THEMES: [str; 13] = ["dark", "tokyo-night", "catppuccin-mocha", "nord", "dracula", "gruvbox", "everforest", "rose-pine", "light", "paper", "cappuccino", "rose-pine-dawn", "solarized-light"]
-const DESKTOP_THEME_NAMES: [str; 13] = ["Buarlski Dark", "Tokyo Night", "Catppuccin Mocha", "Nord", "Dracula", "Gruvbox Dark", "Everforest", "Rosé Pine", "Buarlski Light", "Paper", "Cappuccino", "Rosé Pine Dawn", "Solarized Light"]
+const DESKTOP_THEMES: [str; 25] = ["dark", "tokyo-night", "catppuccin-mocha", "nord", "dracula", "gruvbox", "everforest", "rose-pine", "light", "paper", "cappuccino", "rose-pine-dawn", "solarized-light", "t3-dark", "t3-soft", "github-dark", "one-dark", "monokai", "kanagawa", "carbon", "t3-light", "t3-light-soft", "github-light", "catppuccin-latte", "gruvbox-light"]
+const DESKTOP_THEME_NAMES: [str; 25] = ["Buarlski Dark", "Tokyo Night", "Catppuccin Mocha", "Nord", "Dracula", "Gruvbox Dark", "Everforest", "Rosé Pine", "Buarlski Light", "Paper", "Cappuccino", "Rosé Pine Dawn", "Solarized Light", "T3 Code Dark", "T3 Code Soft", "GitHub Dark", "One Dark", "Monokai", "Kanagawa", "Carbon", "T3 Code Light", "T3 Code Soft Light", "GitHub Light", "Catppuccin Latte", "Gruvbox Light"]
 const DESKTOP_FONTS: [str; 8] = ["libron", "departure", "jetbrains", "fraunces", "atkinson", "sans", "serif", "mono"]
 const DESKTOP_FONT_NAMES: [str; 8] = ["Libron", "Departure Mono", "JetBrains Mono", "Fraunces", "Atkinson Hyperlegible", "System Sans", "System Serif", "System Mono"]
 const DESKTOP_ACCENTS: [str; 8] = ["#e07a5f", "#e6b450", "#7fa37a", "#5b9bd5", "#8b7fd6", "#d97a9c", "#4fb3a5", "#a8a29e"]
 
 priv fn theme_is_light(theme: str) -> bool {
     theme == "light" || theme == "paper" || theme == "cappuccino" || theme == "rose-pine-dawn" || theme == "solarized-light"
+        || theme == "t3-light" || theme == "t3-light-soft" || theme == "github-light" || theme == "catppuccin-latte" || theme == "gruvbox-light"
 }
 
 /// The signature accent a theme switches to when picked.
@@ -338,6 +445,16 @@ priv fn theme_accent(theme: str) -> str {
     else if theme == "paper" { "#b5835a" }
     else if theme == "rose-pine-dawn" { "#907aa9" }
     else if theme == "solarized-light" { "#268bd2" }
+    else if theme == "t3-dark" || theme == "t3-light" || theme == "t3-light-soft" { "#009fff" }
+    else if theme == "t3-soft" { "#69b1ff" }
+    else if theme == "github-dark" { "#58a6ff" }
+    else if theme == "github-light" { "#0969da" }
+    else if theme == "one-dark" { "#61afef" }
+    else if theme == "monokai" { "#a6e22e" }
+    else if theme == "kanagawa" { "#7e9cd8" }
+    else if theme == "carbon" { "#78a9ff" }
+    else if theme == "catppuccin-latte" { "#8839ef" }
+    else if theme == "gruvbox-light" { "#d65d0e" }
     else { "#e07a5f" }
 }
 
@@ -355,6 +472,18 @@ priv fn theme_hexes(theme: str) -> (str, str, str, str, str, str) {
     else if theme == "rose-pine" { ("#191724", "#1f1d2e", "#403d52", "#e0def4", "#908caa", "#6e6a86") }
     else if theme == "rose-pine-dawn" { ("#faf4ed", "#fffaf3", "#dfdad9", "#575279", "#797593", "#9893a5") }
     else if theme == "solarized-light" { ("#fdf6e3", "#eee8d5", "#e0d8c3", "#586e75", "#7d9198", "#93a1a1") }
+    else if theme == "t3-dark" { ("#0a0a0a", "#171717", "#262626", "#fafafa", "#a3a3a3", "#737373") }
+    else if theme == "t3-soft" { ("#171717", "#101010", "#2c2c2c", "#d4d4d4", "#8a8a8a", "#525252") }
+    else if theme == "github-dark" { ("#0d1117", "#161b22", "#30363d", "#e6edf3", "#8b949e", "#6e7681") }
+    else if theme == "one-dark" { ("#282c34", "#21252b", "#3e4451", "#abb2bf", "#8f96a3", "#5c6370") }
+    else if theme == "monokai" { ("#272822", "#1e1f1c", "#49483e", "#f8f8f2", "#bfbfb0", "#75715e") }
+    else if theme == "kanagawa" { ("#1f1f28", "#16161d", "#363646", "#dcd7ba", "#b4b2a0", "#727169") }
+    else if theme == "carbon" { ("#161616", "#262626", "#393939", "#f4f4f4", "#a8a8a8", "#6f6f6f") }
+    else if theme == "t3-light" { ("#ffffff", "#f5f5f5", "#e5e5e5", "#0a0a0a", "#525252", "#8a8a8a") }
+    else if theme == "t3-light-soft" { ("#ffffff", "#f7f7f7", "#ededed", "#262626", "#6b6b6b", "#a3a3a3") }
+    else if theme == "github-light" { ("#ffffff", "#f6f8fa", "#d1d9e0", "#1f2328", "#59636e", "#818b98") }
+    else if theme == "catppuccin-latte" { ("#eff1f5", "#e6e9ef", "#bcc0cc", "#4c4f69", "#6c6f85", "#8c8fa1") }
+    else if theme == "gruvbox-light" { ("#fbf1c7", "#f2e5bc", "#d5c4a1", "#3c3836", "#665c54", "#928374") }
     else { ("#191817", "#201f1d", "#312e2a", "#ece9e3", "#9c968c", "#726d65") }
 }
 
@@ -396,11 +525,12 @@ priv fn draw_primary(mut v: ui.View<DesktopMsg>, key: str, label: str, w: ui.Siz
     let bg: ui.Color = if enabled { t.accent } else { t.border }
     let ink: ui.Color = if enabled { fg } else { t.muted }
     let hover: ui.Color = if enabled { ui.Color.mix_srgb(t.accent, fg, 0.14) } else { bg }
+    let down: ui.Color = if enabled { ui.Color.mix_srgb(t.accent, ui.Color.from_rgb(0u32, 1.0), 0.16) } else { bg }
     let st = v.style(ui.Style {
         font: ui.Font.aligned(14.0, ui.FACE_SEMIBOLD, .Center),
         bg: .Some(bg),
         hover_bg: .Some(hover),
-        pressed_bg: .Some(hover),
+        pressed_bg: .Some(down),
         color: .Some(ink),
         radius: 8.0,
     })
@@ -413,8 +543,10 @@ priv fn draw_ghost(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Theme
         font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center),
         color: .Some(ink),
         hover_color: .Some(if enabled { t.text } else { t.border }),
+        pressed_color: .Some(if enabled { t.text } else { t.border }),
         bg: .Some(ui.Color.clear()),
         hover_bg: .Some(if enabled { t.border.with_alpha(0.6) } else { ui.Color.clear() }),
+        pressed_bg: .Some(if enabled { t.border.with_alpha(0.92) } else { ui.Color.clear() }),
         radius: 6.0,
         pad: ui.Insets.xy(10.0, 0.0),
     })
@@ -428,8 +560,10 @@ priv fn draw_remove(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Them
         font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center),
         color: .Some(t.muted),
         hover_color: .Some(red),
+        pressed_color: .Some(red),
         bg: .Some(ui.Color.clear()),
         hover_bg: .Some(red.with_alpha(0.14)),
+        pressed_bg: .Some(red.with_alpha(0.28)),
         radius: 6.0,
         pad: ui.Insets.xy(10.0, 0.0),
     })
@@ -444,6 +578,7 @@ priv fn draw_check(mut v: ui.View<DesktopMsg>, key: str, checked: bool, t: ui.Th
             color: .Some(fg),
             bg: .Some(t.accent),
             hover_bg: .Some(ui.Color.mix_srgb(t.accent, fg, 0.16)),
+            pressed_bg: .Some(ui.Color.mix_srgb(t.accent, fg, 0.30)),
             radius: 6.0,
         })
     } else {
@@ -452,6 +587,7 @@ priv fn draw_check(mut v: ui.View<DesktopMsg>, key: str, checked: bool, t: ui.Th
             color: .Some(t.accent),
             bg: .Some(t.surface),
             hover_bg: .Some(t.border.with_alpha(0.6)),
+            pressed_bg: .Some(t.border.with_alpha(0.95)),
             border_w: 1.5,
             border: .Some(t.border.with_alpha(0.9)),
             radius: 6.0,
@@ -479,6 +615,7 @@ priv fn draw_notes_list(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
         let hint_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(t.muted) })
         v.text("no-notes", "No notes yet. Create one to start writing.", hint_st)
     }
+    let (regular_face, bold_face) = font_faces(s.data.config.font)
     for note in s.data.notes {
         let selected: bool = note.id == s.selected
         let label: str = desktop_title(note)
@@ -486,20 +623,23 @@ priv fn draw_notes_list(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
             v.style(ui.Style {
                 radius: 8.0,
                 pad: ui.Insets.xy(10.0, 0.0),
-                font: ui.Font.aligned(14.0, ui.FACE_SEMIBOLD, .Left),
+                font: ui.Font.aligned(14.0, bold_face, .Left),
                 color: .Some(t.text),
                 bg: .Some(t.accent.with_alpha(0.20)),
                 hover_bg: .Some(t.accent.with_alpha(0.26)),
+                pressed_bg: .Some(t.accent.with_alpha(0.34)),
             })
         } else {
             v.style(ui.Style {
                 radius: 8.0,
                 pad: ui.Insets.xy(10.0, 0.0),
-                font: ui.Font.aligned(14.0, ui.FACE_MEDIUM, .Left),
+                font: ui.Font.aligned(14.0, regular_face, .Left),
                 color: .Some(t.muted),
                 bg: .Some(ui.Color.clear()),
                 hover_bg: .Some(t.border.with_alpha(0.55)),
+                pressed_bg: .Some(t.border.with_alpha(0.9)),
                 hover_color: .Some(t.text),
+                pressed_color: .Some(t.text),
             })
         }
         v.button_box("note-${note.id}", label, .Fill, .Fixed { pt: 36.0 }, row_st, move DesktopMsg.SelectNote { id: note.id })
@@ -608,8 +748,11 @@ priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk:
 }
 
 priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
+    let (regular_face, bold_face) = font_faces(s.data.config.font)
     let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, ui.FACE_BOLD), color: .Some(t.text) })
+    let empty_heading_st = v.style(ui.Style { font: ui.Font.sized(30.0, bold_face), color: .Some(t.text) })
     let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_REGULAR), color: .Some(t.muted) })
+    let empty_sub_st = v.style(ui.Style { font: ui.Font.sized(15.0, regular_face), color: .Some(t.muted) })
     let label_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(t.muted) })
     let input_st = v.style(ui.Style {
         pad: ui.Insets.xy(10.0, 6.0),
@@ -628,21 +771,22 @@ priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
             })
             v.text("title-label", "Title", label_st)
             v.field("note-title", "Untitled", s.title, ui.FieldSpec {
-                h: .Fixed { pt: 44.0 },
-                font: .Some(ui.Font.aligned(20.0, ui.FACE_SEMIBOLD, .Left)),
+                h: .Fixed { pt: 46.0 },
+                font: .Some(ui.Font.aligned(21.0, bold_face, .Left)),
                 style: input_st,
             }, on_title)
             v.text("body-label", "Body", label_st)
             v.field("note-body", "Start writing…", s.body, ui.FieldSpec {
                 h: .Fixed { pt: 44.0 },
+                font: .Some(ui.Font.aligned(15.5, regular_face, .Left)),
                 style: input_st,
             }, on_body)
             v.text_box("hint", "Changes save automatically to the same notes.json as the web app. This native build edits one line at a time; use the web app for long-form notes. To-dos live under “To-dos” in the sidebar.", .Fill, .Hug, sub_st)
         }
         .None => {
             v.col("empty", ui.Box { h: .Fill, gap: 12.0, align: .Center, justify: .Center }, |mut v| {
-                v.text("big", "A quieter place for your thoughts.", heading_st)
-                v.text("sub", "Simple notes that stay on your computer.", sub_st)
+                v.text("big", "A quieter place for your thoughts.", empty_heading_st)
+                v.text("sub", "Simple notes that stay on your computer.", empty_sub_st)
                 draw_primary(mut v, "first-note", "Create your first note", .Hug, 42.0, t, move DesktopMsg.NewNote, true)
             })
         }
@@ -659,7 +803,7 @@ priv fn draw_theme_card(id: str, name: str, selected: bool, mut v: ui.View<Deskt
         color: .Some(card_text),
         bg: .Some(card_bg),
         hover_bg: .Some(ui.Color.mix_srgb(card_bg, card_text, 0.10)),
-        pressed_bg: .Some(card_bg),
+        pressed_bg: .Some(ui.Color.mix_srgb(card_bg, card_text, 0.22)),
         border_w: if selected { 2.0 } else { 1.0 },
         border: .Some(card_border),
         radius: 9.0,
@@ -681,65 +825,68 @@ priv fn draw_theme_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
         v.space()
         draw_primary(mut v, "theme-done", "Done", .Hug, 36.0, t, move DesktopMsg.CloseTheme, true)
     })
-    v.text_box("theme-sub", "Pick a palette, accent and note font. Theme and accent apply here right away; the font choice styles notes in the web app. Everything is saved to the shared settings.", .Fill, .Hug, sub_st)
+    v.text_box("theme-sub", "Accent, font and palette apply straight away and save themselves — no extra step after Done. Fonts style note titles, note text and the notes list in both the desktop and web apps.", .Fill, .Hug, sub_st)
+    // Accent and fonts stay visible; the 25 theme cards scroll below.
+    v.text("accent-label", "Accent colour · ${current_accent}", label_st)
+    v.row("accent-row", ui.Box { h: .Hug, gap: 10.0, align: .Center }, |mut v| {
+        for i in 0..8u64 {
+            let hex: str = DESKTOP_ACCENTS[i]
+            let chosen: bool = hex == current_accent
+            let swatch_st = v.style(ui.Style {
+                bg: .Some(accent_color(hex)),
+                hover_bg: .Some(ui.Color.mix_srgb(accent_color(hex), t.text, 0.18)),
+                pressed_bg: .Some(ui.Color.mix_srgb(accent_color(hex), t.text, 0.34)),
+                corners: .Circle,
+                border_w: if chosen { 2.5 } else { 1.0 },
+                border: .Some(if chosen { t.text } else { t.border }),
+            })
+            v.button_box("accent-${i}", "", .Fixed { pt: 26.0 }, .Fixed { pt: 26.0 }, swatch_st, move DesktopMsg.SetAccent { hex: hex.clone() })
+        }
+        v.space()
+    })
+    v.text("font-label", "Note font", label_st)
+    for r in 0..2u64 {
+        v.row("font-row-${r}", ui.Box { h: .Fixed { pt: 34.0 }, gap: 8.0 }, |mut v| {
+            for c in 0..4u64 {
+                let i: u64 = r * 4u64 + c
+                let chosen: bool = DESKTOP_FONTS[i] == current_font
+                let (chip_regular, chip_bold) = font_faces(DESKTOP_FONTS[i])
+                let chip_face: u8 = if chosen { chip_bold } else { chip_regular }
+                let chip_st = if chosen {
+                    v.style(ui.Style {
+                        font: ui.Font.aligned(13.5, chip_face, .Center),
+                        color: .Some(accent_fg(t.accent)),
+                        bg: .Some(t.accent),
+                        hover_bg: .Some(ui.Color.mix_srgb(t.accent, accent_fg(t.accent), 0.14)),
+                        pressed_bg: .Some(ui.Color.mix_srgb(t.accent, accent_fg(t.accent), 0.28)),
+                        radius: 8.0,
+                    })
+                } else {
+                    v.style(ui.Style {
+                        font: ui.Font.aligned(13.5, chip_face, .Center),
+                        color: .Some(t.text),
+                        bg: .Some(t.surface),
+                        hover_bg: .Some(t.border.with_alpha(0.6)),
+                        pressed_bg: .Some(t.border.with_alpha(0.95)),
+                        border_w: 1.0,
+                        border: .Some(t.border),
+                        radius: 8.0,
+                    })
+                }
+                v.button_box("font-${i}", DESKTOP_FONT_NAMES[i], .Fill, .Fill, chip_st, move DesktopMsg.SetFont { id: DESKTOP_FONTS[i].clone() })
+            }
+        })
+    }
+    v.text("theme-label", "Theme · scroll for all ${DESKTOP_THEMES.len} themes", label_st)
     v.scroll("theme-scroll", ui.Box { h: .Fill, gap: 8.0 }, |mut v| {
-        v.text("theme-label", "Theme", label_st)
-        for r in 0..7u64 {
+        for r in 0..13u64 {
             let i: u64 = r * 2u64
             v.row("theme-row-${r}", ui.Box { h: .Fixed { pt: 38.0 }, gap: 8.0 }, |mut v| {
                 draw_theme_card(DESKTOP_THEMES[i], DESKTOP_THEME_NAMES[i], DESKTOP_THEMES[i] == current_theme, mut v, t)
-                if i + 1u64 < 13u64 {
+                if i + 1u64 < 25u64 {
                     draw_theme_card(DESKTOP_THEMES[i + 1u64], DESKTOP_THEME_NAMES[i + 1u64], DESKTOP_THEMES[i + 1u64] == current_theme, mut v, t)
                 } else {
                     v.spacer("theme-pad-${r}", .Fill, .Hug)
-                }
-            })
-        }
-        v.text("accent-label", "Accent colour · ${current_accent}", label_st)
-        v.row("accent-row", ui.Box { h: .Hug, gap: 10.0, align: .Center }, |mut v| {
-            for i in 0..8u64 {
-                let hex: str = DESKTOP_ACCENTS[i]
-                let chosen: bool = hex == current_accent
-                let swatch_st = v.style(ui.Style {
-                    bg: .Some(accent_color(hex)),
-                    hover_bg: .Some(ui.Color.mix_srgb(accent_color(hex), t.text, 0.18)),
-                    pressed_bg: .Some(accent_color(hex)),
-                    corners: .Circle,
-                    border_w: if chosen { 2.5 } else { 1.0 },
-                    border: .Some(if chosen { t.text } else { t.border }),
-                })
-                v.button_box("accent-${i}", "", .Fixed { pt: 26.0 }, .Fixed { pt: 26.0 }, swatch_st, move DesktopMsg.SetAccent { hex: hex.clone() })
-            }
-            v.space()
-        })
-        v.text("font-label", "Note font", label_st)
-        v.text_box("font-note", "Used for notes in the web app; all five bundled fonts are embedded there. The desktop window keeps the system UI font.", .Fill, .Hug, sub_st)
-        for r in 0..2u64 {
-            v.row("font-row-${r}", ui.Box { h: .Fixed { pt: 34.0 }, gap: 8.0 }, |mut v| {
-                for c in 0..4u64 {
-                    let i: u64 = r * 4u64 + c
-                    let chosen: bool = DESKTOP_FONTS[i] == current_font
-                    let chip_st = if chosen {
-                        v.style(ui.Style {
-                            font: ui.Font.aligned(13.0, ui.FACE_SEMIBOLD, .Center),
-                            color: .Some(accent_fg(t.accent)),
-                            bg: .Some(t.accent),
-                            hover_bg: .Some(ui.Color.mix_srgb(t.accent, accent_fg(t.accent), 0.14)),
-                            pressed_bg: .Some(t.accent),
-                            radius: 8.0,
-                        })
-                    } else {
-                        v.style(ui.Style {
-                            font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center),
-                            color: .Some(t.text),
-                            bg: .Some(t.surface),
-                            hover_bg: .Some(t.border.with_alpha(0.6)),
-                            border_w: 1.0,
-                            border: .Some(t.border),
-                            radius: 8.0,
-                        })
-                    }
-                    v.button_box("font-${i}", DESKTOP_FONT_NAMES[i], .Fill, .Fill, chip_st, move DesktopMsg.SetFont { id: DESKTOP_FONTS[i].clone() })
                 }
             })
         }
@@ -811,7 +958,7 @@ priv fn desktop_state(move loaded: buarlski.Data, move path: str) -> Desktop {
     state
 }
 
-priv fn desktop_start(start_page: u64) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, ui.WindowHost } {
+priv fn desktop_start(start_page: u64, shot_path: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, ui.WindowHost } {
     let dir: str = match buarlski.data_dir() {
         .Some(value) => value,
         .None => {
@@ -836,12 +983,54 @@ priv fn desktop_start(start_page: u64) -> u8 needs { std.sys.Env, std.sys.Fs, st
             return 1u8
         }
     }
+    // Unpack the bundled TTF/OTF fonts next to notes.json and register them on the window so the
+    // chosen note font applies to the desktop window just like it does in the web app.
+    let font_dir: str = std.path.join(dir, "desktop-fonts")
+    if !extract_fonts(font_dir) {
+        std.sys.Stdio.eprintln("buarlski-desktop: could not unpack the bundled fonts into $font_dir; using system fonts")
+    }
+    let surface: ui.SurfaceMode = if shot_path.is_empty() {
+        ui.SurfaceMode.Standard {}
+    } else {
+        ui.SurfaceMode.Headless { scale: ui.BackingScale.Scale1x }
+    }
+    let sh = ui.Window.open(1040.0, 700.0, "buarlski", ui.tokens.Theme.Dark, surface)
+    if !sh.is_open() { return 2u8 }
+    let _ = register_fonts(mut sh, font_dir)
     let state = desktop_state(move loaded, move path)
     if start_page == 2u64 {
         state.return_mode = state.mode
         state.mode = 2u64
     }
-    ui.run("buarlski", 1040.0, 700.0, move state, desktop_draw, desktop_on)
+    let w = ui.Scene.new<DesktopMsg>(1040.0, 700.0)
+    let ev: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(32u64, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
+    // First frame (host-measured text, so the bundled fonts lay out at their real widths).
+    let kind = w.step_host_with(state, mut sh, desktop_draw)
+    if !(kind is ui.engine.FrameKind.Idle) {
+        let _ = sh.present(mut w, kind, w.wants_frame())
+    }
+    update_cursor(mut sh, w)
+    if !shot_path.is_empty() {
+        let wrote: bool = sh.screenshot(shot_path)
+        sh.close()
+        return if wrote { 0u8 } else { 3u8 }
+    }
+    let open: bool = true
+    while open {
+        open = {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0u64, 32u64)
+            sh.poll_inputs_with(12u64, mut into, mut w, mut state, ui.OutlineText {}, desktop_draw, desktop_on)
+        }
+        if open {
+            let kind = w.step_host_with(state, mut sh, desktop_draw)
+            if !(kind is ui.engine.FrameKind.Idle) {
+                let _ = sh.present(mut w, kind, w.wants_frame())
+            }
+            update_cursor(mut sh, w)
+        }
+    }
+    sh.close()
+    0u8
 }
 
 /// Opens the native buarlski window against the same `notes.json` the web app uses.
@@ -852,14 +1041,16 @@ pub fn main() -> u8 {
         let args: Vec<str> = std.os.args()
         let selftest: bool = false
         let start_page: u64 = 0u64
+        let shot_path: str = ""
         for i in 0..args.len() {
             if args[i] == "--selftest" { selftest = true }
             if args[i] == "--themes" { start_page = 2u64 }
+            if args[i] == "--screenshot" && i + 1u64 < args.len() { shot_path = args[i + 1u64].clone() }
         }
         if selftest {
             selftest_run()
         } else {
-            desktop_start(start_page)
+            desktop_start(start_page, shot_path)
         }
     }
 }

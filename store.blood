@@ -114,6 +114,9 @@ priv fn valid_theme(s: str) -> bool {
         || s == "tokyo-night" || s == "cappuccino" || s == "catppuccin-mocha"
         || s == "nord" || s == "dracula" || s == "gruvbox"
         || s == "everforest" || s == "rose-pine" || s == "rose-pine-dawn" || s == "solarized-light"
+        || s == "t3-dark" || s == "t3-soft" || s == "t3-light" || s == "t3-light-soft"
+        || s == "github-dark" || s == "github-light" || s == "one-dark" || s == "monokai"
+        || s == "kanagawa" || s == "carbon" || s == "catppuccin-latte" || s == "gruvbox-light"
 }
 
 /// Note font ids; the first five are bundled WOFF2 files, the last three are system stacks.

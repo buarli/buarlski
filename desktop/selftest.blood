@@ -48,6 +48,19 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let fails: u64 = 0u64
     fails += check(loaded.notes.len() == 1u64 && loaded.todos.len() == 0u64, "legacy notes.json decodes with empty todos")
     fails += check(accent_color("#8b7fd6").r > 0.1 && accent_color("#abc").a > 0.9 && accent_color("nope").r > 0.0, "accent colors parse")
+    let font_dir: str = std.path.join(dir, "desktop-fonts")
+    fails += check(extract_fonts(font_dir), "bundled desktop fonts decode into the data directory")
+    fails += check((std.sys.Fs.exists(std.path.join(font_dir, "libron-regular.ttf")) ?? false) && (std.sys.Fs.exists(std.path.join(font_dir, "departure-mono-regular.otf")) ?? false) && (std.sys.Fs.exists(std.path.join(font_dir, "fraunces-bold.ttf")) ?? false) && (std.sys.Fs.exists(std.path.join(font_dir, "atkinson-regular.ttf")) ?? false), "extracted font files exist on disk")
+    let libron_faces = font_faces("libron")
+    let departure_faces = font_faces("departure")
+    let jetbrains_faces = font_faces("jetbrains")
+    let fraunces_faces = font_faces("fraunces")
+    let atkinson_faces = font_faces("atkinson")
+    fails += check(libron_faces.0 == FACE_LIBRON && libron_faces.1 == FACE_LIBRON_BOLD && departure_faces.0 == FACE_DEPARTURE && departure_faces.1 == FACE_DEPARTURE_BOLD && jetbrains_faces.0 == FACE_JETBRAINS && jetbrains_faces.1 == FACE_JETBRAINS_BOLD && fraunces_faces.0 == FACE_FRAUNCES && fraunces_faces.1 == FACE_FRAUNCES_BOLD && atkinson_faces.0 == FACE_ATKINSON && atkinson_faces.1 == FACE_ATKINSON_BOLD, "bundled font ids map to their registered face slots")
+    let mono_faces = font_faces("mono")
+    let sans_faces = font_faces("sans")
+    let serif_faces = font_faces("serif")
+    fails += check(mono_faces.0 == ui.FACE_MONO && sans_faces.0 == ui.FACE_REGULAR && sans_faces.1 == ui.FACE_BOLD && serif_faces.0 == FACE_SERIF && serif_faces.1 == FACE_SERIF_BOLD, "system font ids map to mono/sans/serif face slots")
 
     let app = desktop_state(move loaded, path.clone())
     fails += check(app.selected == 4u64 && app.title == "Old note" && app.body == "old body", "first note selected on boot")
@@ -71,6 +84,20 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
 
     fails += check(w.rect_of(main) is .Some(_), "main pane lays out")
     fails += check(w.a11y.node(title_id) is .Some(_) && w.a11y.node(body_id) is .Some(_), "editor fields exist")
+
+    // --- Pointer cursor: hand over buttons, I-beam over text fields, arrow elsewhere.
+    let .Some(new_r) = w.rect_of(sidebar.child("new-note")) else { assert false; return 1u8 }
+    w.input_with(mut app, .Move { x: new_r.x + new_r.w * 0.5, y: new_r.y + new_r.h * 0.5 }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(cursor_for(w) == ui.PointerCursor.Pointer, "hovering a button requests the hand cursor")
+    let .Some(title_r) = w.rect_of(title_id) else { assert false; return 1u8 }
+    w.input_with(mut app, .Move { x: title_r.x + title_r.w * 0.5, y: title_r.y + title_r.h * 0.5 }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(cursor_for(w) == ui.PointerCursor.Text, "hovering a text field requests the I-beam cursor")
+    let .Some(main_r) = w.rect_of(main) else { assert false; return 1u8 }
+    w.input_with(mut app, .Move { x: main_r.x + main_r.w * 0.5, y: main_r.y + main_r.h - 16.0 }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(cursor_for(w) == ui.PointerCursor.Default, "hovering empty space keeps the arrow cursor")
 
     // --- New note button creates a note, selects it, focuses the title and persists.
     w.input_with(mut app, .Activate { id: sidebar.child("new-note") }, desktop_draw, desktop_on)
@@ -164,7 +191,7 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.data.todos.len() == 0u64, "clear on empty list is a no-op")
 
-    // --- Theme page: open from the sidebar footer, pick a theme, accent and font, then return.
+    // --- Theme page: open from the sidebar footer, pick themes, accent and font, then return.
     w.input_with(mut app, .Activate { id: sidebar.child("foot").child("theme") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.mode == 2u64 && app.return_mode == 1u64, "Themes button opens the theme page and remembers To-dos")
@@ -178,29 +205,58 @@ pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let themed: ui.Theme = desktop_theme(app)
     fails += check(themed.bg == accent_color("#1a1b26") && themed.surface == accent_color("#16161e") && themed.text == accent_color("#c0caf5") && themed.accent == accent_color("#7aa2f7"), "desktop palette follows Tokyo Night")
     fails += check((buarlski.load_data(path) ?? buarlski.Data {}).config.theme == "tokyo-night", "theme choice persisted")
-    w.input_with(mut app, .Activate { id: theme_scroll.child("accent-row").child("accent-6") }, desktop_draw, desktop_on)
+
+    // T3 Code Dark sits in row 6 (indices 12 and 13): scroll the theme list down to reach it.
+    let .Some(scroll_r) = w.rect_of(theme_scroll) else { assert false; return 1u8 }
+    w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: 260.0 }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-6").child("theme-t3-dark") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.config.theme == "t3-dark" && app.data.config.accent == "#009fff", "T3 Code Dark card sets near-black theme and electric blue accent")
+    let t3_theme: ui.Theme = desktop_theme(app)
+    fails += check(t3_theme.bg == accent_color("#0a0a0a") && t3_theme.surface == accent_color("#171717") && t3_theme.text == accent_color("#fafafa") && t3_theme.accent == accent_color("#009fff"), "desktop palette follows T3 Code Dark")
+    fails += check(!theme_is_light("t3-dark") && theme_is_light("t3-light") && theme_is_light("t3-light-soft") && !theme_is_light("one-dark") && theme_is_light("github-light") && !theme_is_light("github-dark"), "T3/GitHub light and dark variants classify correctly")
+    // Accent swatches and font chips stay visible above the theme list.
+    w.input_with(mut app, .Activate { id: main.child("accent-row").child("accent-6") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.data.config.accent == "#4fb3a5" && desktop_theme(app).accent == accent_color("#4fb3a5"), "accent swatch overrides the accent")
-    w.input_with(mut app, .Activate { id: theme_scroll.child("font-row-0").child("font-1") }, desktop_draw, desktop_on)
+    w.input_with(mut app, .Activate { id: main.child("font-row-0").child("font-1") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.data.config.font == "departure", "font chip selects Departure Mono")
     let disk_theme: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
-    fails += check(disk_theme.config.theme == "tokyo-night" && disk_theme.config.accent == "#4fb3a5" && disk_theme.config.font == "departure", "theme, accent and font persisted together")
+    fails += check(disk_theme.config.theme == "t3-dark" && disk_theme.config.accent == "#4fb3a5" && disk_theme.config.font == "departure", "theme, accent and font persisted together")
     fails += check(disk_theme.notes.len() == 1u64 && disk_theme.config.note_size == 17u64 && disk_theme.config.spacing == "normal", "theme changes keep notes and other settings")
+    fails += check(font_faces(app.data.config.font).0 == FACE_DEPARTURE, "chosen font is the departure face the editor now uses")
     w.input_with(mut app, .Activate { id: done_btn }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
-    fails += check(app.mode == 1u64 && w.a11y.node(todo_id) is .Some(_), "Done returns to To-dos with Tokyo Night applied")
-    // Row 5 holds ids 10 and 11: Cappuccino and Rosé Pine Dawn.
+    fails += check(app.mode == 1u64 && w.a11y.node(todo_id) is .Some(_), "Done returns to To-dos with T3 Code Dark applied")
+
+    // Reopen: T3 Code Light lives in row 10 (indices 20 and 21).
     w.input_with(mut app, .Activate { id: sidebar.child("foot").child("theme") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: 1200.0 }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-10").child("theme-t3-light") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.config.theme == "t3-light" && app.data.config.accent == "#009fff", "T3 Code Light card sets the bright neutral theme")
+    fails += check(theme_is_light(app.data.config.theme) && desktop_theme(app).bg == accent_color("#ffffff") && desktop_theme(app).text == accent_color("#0a0a0a"), "desktop palette follows T3 Code Light")
+
+    // Scroll back up a little so row 5 (indices 10 and 11: Cappuccino and Rosé Pine Dawn) is in view.
+    w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: -760.0 }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-5").child("theme-cappuccino") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.data.config.theme == "cappuccino" && app.data.config.accent == "#c08552", "Cappuccino card sets the warm light theme")
     fails += check(theme_is_light(app.data.config.theme) && desktop_theme(app).bg == accent_color("#f6eee3") && desktop_theme(app).text == accent_color("#3d2c21"), "desktop palette follows Cappuccino")
-    // Back to the original dark palette so later checks start from a known look.
+
+    // Back to the original dark palette and default font so later checks start from a known look.
+    w.input_with(mut app, .Wheel { x: scroll_r.x + scroll_r.w * 0.5, y: scroll_r.y + scroll_r.h * 0.5, dy: -2000.0 }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
     w.input_with(mut app, .Activate { id: theme_scroll.child("theme-row-0").child("theme-dark") }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
-    fails += check(app.data.config.theme == "dark" && app.data.config.accent == "#e07a5f", "Buarlski Dark card restores the default palette")
+    w.input_with(mut app, .Activate { id: main.child("font-row-0").child("font-0") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.config.theme == "dark" && app.data.config.accent == "#e07a5f" && app.data.config.font == "libron", "Buarlski Dark card and Libron chip restore the defaults")
     w.input_with(mut app, .Activate { id: done_btn }, desktop_draw, desktop_on)
     let _ = w.step_with(app, mut sh, text, desktop_draw)
     fails += check(app.mode == 1u64, "Done returns to the list again")

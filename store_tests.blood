@@ -69,7 +69,7 @@ test "config is sanitized before it is stored" {
         let picked: Config = set_config(mut data, Config { font: font.clone() })
         assert picked.font == font
     }
-    for theme_id in ["dark", "light", "paper", "tokyo-night", "cappuccino", "catppuccin-mocha", "nord", "dracula", "gruvbox", "everforest", "rose-pine", "rose-pine-dawn", "solarized-light"] {
+    for theme_id in ["dark", "light", "paper", "tokyo-night", "cappuccino", "catppuccin-mocha", "nord", "dracula", "gruvbox", "everforest", "rose-pine", "rose-pine-dawn", "solarized-light", "t3-dark", "t3-soft", "t3-light", "t3-light-soft", "github-dark", "github-light", "one-dark", "monokai", "kanagawa", "carbon", "catppuccin-latte", "gruvbox-light"] {
         let picked: Config = set_config(mut data, Config { theme: theme_id.clone() })
         assert picked.theme == theme_id
     }

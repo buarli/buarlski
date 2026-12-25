@@ -33,6 +33,16 @@ The server decodes them from the base64 strings in `../fonts.blood` (see `font_r
 `/fonts/...` routes in `../main.blood`). Release archives ship the license files under
 `fonts/licenses/`.
 
+## Desktop copies
+
+The native desktop window loads fonts through FreeType rather than a browser, so it embeds
+TTF/OTF copies of the same five families in `../desktop/fontdata.blood` (regular and bold for each;
+Fraunces is split into static 400 and 700 instances; JetBrains Mono and Atkinson Hyperlegible use
+the same Latin subsets). At startup those files are decoded into `desktop-fonts/` inside the data
+directory and registered on the window's user face slots with `Window.font`; the picked font then
+styles note titles, note text, the notes list and the font picker chips themselves. The licenses
+above cover these copies too.
+
 ## Regenerating
 
 Libron's WOFF2 files come from the `Libron_Web.zip` release archive. Departure Mono ships
