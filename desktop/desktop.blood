@@ -548,9 +548,28 @@ priv fn draw_ghost(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Theme
         hover_bg: .Some(if enabled { t.border.with_alpha(0.6) } else { ui.Color.clear() }),
         pressed_bg: .Some(if enabled { t.border.with_alpha(0.92) } else { ui.Color.clear() }),
         radius: 6.0,
+        pad: ui.Insets.xy(10.0, 5.0),
+    })
+    v.button_box(key, label, .Hug, .Hug, st, move msg)
+}
+
+/// Primary action at the top of the sidebar (New note / Add to-do). Left-aligned with the same
+/// horizontal padding as the list rows below it, so every label in the sidebar shares one left edge
+/// (this matches the web sidebar, where the New note button is left-aligned too).
+priv fn draw_sidebar_action(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Theme, move msg: DesktopMsg) {
+    let fg: ui.Color = accent_fg(t.accent)
+    let hover: ui.Color = ui.Color.mix_srgb(t.accent, fg, 0.14)
+    let down: ui.Color = ui.Color.mix_srgb(t.accent, ui.Color.from_rgb(0u32, 1.0), 0.16)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(14.0, ui.FACE_SEMIBOLD, .Left),
+        bg: .Some(t.accent),
+        hover_bg: .Some(hover),
+        pressed_bg: .Some(down),
+        color: .Some(fg),
+        radius: 8.0,
         pad: ui.Insets.xy(10.0, 0.0),
     })
-    v.button_box(key, label, .Hug, .Fixed { pt: 30.0 }, st, move msg)
+    v.button_box(key, label, .Fill, .Fixed { pt: 36.0 }, st, move msg)
 }
 
 /// A quiet button that turns red on hover (used for deleting notes and to-dos).
@@ -709,6 +728,16 @@ priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk:
         border_w: 1.0,
         border: .Some(t.border),
     })
+    let input_ph_st = v.style(ui.Style {
+        pad: ui.Insets.xy(10.0, 6.0),
+        radius: 8.0,
+        bg: .Some(t.surface),
+        color: .Some(t.subtle),
+        caret_ink: .Some(t.text),
+        border_w: 1.0,
+        border: .Some(t.border),
+    })
+    let draft_st: ui.StyleId = if s.todo_draft.is_empty() { input_ph_st } else { input_st }
     let left: u64 = 0u64
     let done: u64 = 0u64
     for todo in s.data.todos {
@@ -733,7 +762,7 @@ priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk:
         draw_ghost(mut v, "clear-done", "Clear completed", t, move DesktopMsg.ClearDone, done > 0u64)
     })
     v.row("add", ui.Box { h: .Hug, gap: 8.0, align: .Center }, |mut v| {
-        v.field("todo-input", "Add a to-do and press Enter", s.todo_draft, ui.FieldSpec { h: .Fixed { pt: 40.0 }, style: input_st }, on_todo_draft)
+        v.field("todo-input", " Add a to-do and press Enter", s.todo_draft, ui.FieldSpec { h: .Fixed { pt: 40.0 }, style: draft_st }, on_todo_draft)
         draw_primary(mut v, "add-todo", "Add", .Hug, 40.0, t, move DesktopMsg.AddTodo, !s.todo_draft.trim().is_empty())
     })
     draw_progress(mut v, t, fraction, track_w)
@@ -762,6 +791,19 @@ priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
         border_w: 1.0,
         border: .Some(t.border),
     })
+    let input_ph_st = v.style(ui.Style {
+        pad: ui.Insets.xy(10.0, 6.0),
+        radius: 8.0,
+        bg: .Some(t.surface),
+        color: .Some(t.subtle),
+        caret_ink: .Some(t.text),
+        border_w: 1.0,
+        border: .Some(t.border),
+    })
+    // Empty fields draw their placeholder in the faint ink (like the web inputs) while the caret
+    // keeps the normal text colour; typed text uses the regular input style.
+    let title_st: ui.StyleId = if s.title.is_empty() { input_ph_st } else { input_st }
+    let body_st: ui.StyleId = if s.body.is_empty() { input_ph_st } else { input_st }
     match s.data.notes.find_index({ n => n.id == s.selected }) {
         .Some(_) => {
             v.row("head", ui.Box { h: .Hug, gap: 12.0, align: .Center }, |mut v| {
@@ -770,16 +812,16 @@ priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
                 draw_remove(mut v, "delete-note", "Delete note", t, move DesktopMsg.DeleteNote)
             })
             v.text("title-label", "Title", label_st)
-            v.field("note-title", "Untitled", s.title, ui.FieldSpec {
+            v.field("note-title", " Untitled", s.title, ui.FieldSpec {
                 h: .Fixed { pt: 46.0 },
                 font: .Some(ui.Font.aligned(21.0, bold_face, .Left)),
-                style: input_st,
+                style: title_st,
             }, on_title)
             v.text("body-label", "Body", label_st)
-            v.field("note-body", "Start writing…", s.body, ui.FieldSpec {
+            v.field("note-body", " Start writing…", s.body, ui.FieldSpec {
                 h: .Fixed { pt: 44.0 },
                 font: .Some(ui.Font.aligned(15.5, regular_face, .Left)),
-                style: input_st,
+                style: body_st,
             }, on_body)
             v.text_box("hint", "Changes save automatically to the same notes.json as the web app. This native build edits one line at a time; use the web app for long-form notes. To-dos live under “To-dos” in the sidebar.", .Fill, .Hug, sub_st)
         }
@@ -927,9 +969,9 @@ priv fn desktop_draw(s: Desktop, mut v: ui.View<DesktopMsg>) {
                 v.text("brand", "buarlski", brand_st)
                 ui.kit.segments(mut v, "mode", ["Notes", "To-dos"], list_mode, 232.0, tk, pick_mode)
                 if list_mode == 0u64 {
-                    draw_primary(mut v, "new-note", "New note", .Fill, 38.0, t, move DesktopMsg.NewNote, true)
+                    draw_sidebar_action(mut v, "new-note", "New note", t, move DesktopMsg.NewNote)
                 } else {
-                    draw_primary(mut v, "focus-todo", "Add to-do", .Fill, 38.0, t, move DesktopMsg.FocusTodo, true)
+                    draw_sidebar_action(mut v, "focus-todo", "Add to-do", t, move DesktopMsg.FocusTodo)
                 }
                 v.scroll("list", ui.Box { h: .Fill, gap: 3.0 }, |mut v| {
                     if list_mode == 0u64 { draw_notes_list(s, mut v, t) } else { draw_todos_sidebar(s, mut v, t) }
