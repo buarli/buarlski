@@ -7,10 +7,10 @@ Written in [Blood](https://github.com/anomalyco/blood) as one ~1 MB web binary p
 
 - **Local by default** — notes, to-dos and settings live in one plain JSON file on your PC. No account, no cloud, no telemetry.
 - **Simple editor** — title, body, autosave, search, newest first, keyboard shortcuts.
-- **To-do lists** — a second list beside your notes: add, check off, delete, clear completed, search, with a progress bar. Notes and to-dos live in the same file and browser tab, and the chosen note font also styles the To-dos page (web and desktop).
+- **To-do lists** — a second list beside your notes: add, check off, delete, clear completed, search, with a progress bar. Notes and to-dos live in the same file and browser tab, and the chosen note font also styles the To-dos page (web and desktop), while the surrounding interface stays in Libron.
 - **Native desktop app** — `buarlski-desktop` is a real Blood `pkg/ui` window (no browser, no Electron) that opens the same `notes.json`, so you can switch between the web and desktop views freely. The installer adds a launcher entry and icon, so it shows up in app launchers such as Quickshell, rofi, wofi, GNOME and KDE.
 - **A theme page worth visiting** — 25 hand-tuned themes, including T3 Code Dark/Soft/Light/Soft Light (near-black neutrals + electric blue), Tokyo Night, Cappuccino, Catppuccin Mocha/Latte, Nord, Dracula, Gruvbox Dark/Light, Everforest, Rosé Pine/Dawn, One Dark, GitHub Dark/Light, Monokai, Kanagawa, Carbon and Solarized Light, with live previews, any accent colour, text size, line spacing, page width, raw custom CSS, and eight note fonts. Works in the web app; the desktop app switches its palette, accent and note font from the same page.
-- **Bundled fonts** — [Libron](https://github.com/nicoverbruggen/libron), [Departure Mono](https://departuremono.com), JetBrains Mono, Fraunces and Atkinson Hyperlegible ship inside the binary, so notes look the same everywhere with no web-font CDN.
+- **Bundled fonts** — [Libron](https://github.com/nicoverbruggen/libron), [Departure Mono](https://departuremono.com), JetBrains Mono, Fraunces and Atkinson Hyperlegible ship inside the binary, so notes look the same everywhere with no web-font CDN. The interface itself (brand, tabs, buttons, labels, hints, settings) is set in Libron; the chosen note font styles notes and the To-dos page.
 - **Smooth by default** — eased transitions for theme changes, list switches, checkboxes, buttons and dialogs, plus full `prefers-reduced-motion` support.
 - **Tiny and fast** — the web app embeds the whole UI and HTTP server; nothing to install besides glibc. The desktop app is a single ~1.6 MB binary plus the wgpu-native renderer library.
 - **Works on your phone too** — responsive layout, and you can open the web app over your local network.
@@ -41,7 +41,7 @@ The installer downloads the latest release for your architecture, verifies its S
 Options:
 
 ```sh
-sh install.sh --version v0.6.0   # pick a specific release
+sh install.sh --version v0.6.1   # pick a specific release
 sh install.sh --dir ~/bin        # install somewhere else (library goes to <parent>/lib/buarlski)
 ```
 
@@ -308,7 +308,7 @@ Eight choices, picked from preview cards rendered in each font:
 
 | Font id | Family | Where it comes from |
 | --- | --- | --- |
-| `libron` | **Libron** | bundled (default; bookish reading serif with real italic/bold) |
+| `libron` | **Libron** | bundled default; also used for all interface chrome (brand, tabs, buttons, labels, hints) |
 | `departure` | **Departure Mono** | bundled pixel monospace ([departuremono.com](https://departuremono.com)) |
 | `jetbrains` | **JetBrains Mono** | bundled coding monospace |
 | `fraunces` | **Fraunces** | bundled soft display serif with variable weight 100–900 |
@@ -319,8 +319,11 @@ Eight choices, picked from preview cards rendered in each font:
 
 All five bundled families are embedded in the app: the web app serves WOFF2 files from `/fonts/...`
 and the desktop app registers TTF/OTF copies with FreeType, so the chosen font applies to note
-titles and text in both apps. See [`fonts/README.md`](fonts/README.md) for versions, byte counts and
-licenses.
+titles/body and the To-dos page (heading, summary, input, rows, empty hint) in both apps. Everything
+else in the interface — the “buarlski” brand, Notes / To-dos tabs, buttons, labels, search, hints,
+settings and theme-page chrome — is always drawn in **Libron** (regular and bold), so the app keeps
+one coherent look even when notes use Departure Mono or Fraunces. See
+[`fonts/README.md`](fonts/README.md) for versions, byte counts and licenses.
 
 ### Reading comfort
 
@@ -339,7 +342,9 @@ apply on `:root`, and `[data-theme="tokyo-night"]`-style selectors also match):
 
 | Variable | Default | Controls |
 | --- | --- | --- |
-| `--font-note` | `var(--font-libron)` | note title and body font |
+| `--font-note` | `var(--font-libron)` | chosen font for note title/body and the To-dos page |
+| `--font-ui` | `var(--font-libron)` | interface chrome (brand, tabs, buttons, labels, hints) — Libron |
+| `--font-system` | system sans stack | the OS sans stack used by the System Sans option and as a fallback |
 | `--font-libron`, `--font-departure`, `--font-jetbrains`, `--font-fraunces`, `--font-atkinson` | bundled stacks | font stacks for each bundled family |
 | `--note-size` | `17px` | note body text size |
 | `--line` | `1.75` | note body line height |
@@ -349,7 +354,7 @@ apply on `:root`, and `[data-theme="tokyo-night"]`-style selectors also match):
 | `--bg`, `--bg-soft`, `--panel`, `--panel-2`, `--text`, `--muted`, `--faint`, `--border`, `--hover`, `--shadow` | per theme | colours |
 | `--font-ui`, `--font-mono` | system stacks | interface fonts |
 
-The buttons and sidebar stay on the system sans stack by default; add `:root { --font-ui: var(--font-libron); }` to Custom CSS if you want Libron everywhere.
+The whole interface already uses Libron (`--font-ui: var(--font-libron)`). Add `:root { --font-ui: var(--font-system); }` to Custom CSS if you prefer the system sans stack for chrome instead.
 
 For example:
 
@@ -444,7 +449,7 @@ BLOOD_CC=~/.local/bin/wgpu-cc blood build buarlski_desktop.main -o buarlski-desk
 BUARLSKI_DATA=/tmp/buarlski-shot ./buarlski-desktop --themes --screenshot /tmp/themes.png
 ```
 
-Releases are automated: pushing a tag like `v0.6.0` runs
+Releases are automated: pushing a tag like `v0.6.1` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks and tests the code,
 builds the web app plus the desktop app (with Clang 19 and wgpu-native v29) for Linux x86-64 and
 arm64, smoke-runs the desktop self-test from the staged archive, and publishes the tarballs with

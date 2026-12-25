@@ -1,7 +1,7 @@
 # Post-game: building buarlski in Blood
 
 *What it was like to take buarlski from a ~500-line notes demo to a multi-platform
-(v0.6.0) Blood app with a web UI, a native `pkg/ui` desktop window, 25 themes, eight
+(v0.6.1) Blood app with a web UI, a native `pkg/ui` desktop window, 25 themes, eight
 fonts, to-do lists, a Joplin importer and release automation.*
 
 ## By the numbers
@@ -13,9 +13,9 @@ fonts, to-do lists, a Joplin importer and release automation.*
 | Native desktop | `desktop/desktop.blood` (~1,100 lines) + `desktop/selftest.blood` (~350) |
 | Embedded font payloads | `fonts.blood` (~0.54 MB base64 WOFF2) and `desktop/fontdata.blood` (~0.89 MB base64 TTF/OTF), both single-line constants |
 | Binaries | web ~1.6 MB, desktop ~2.7 MB (+ 9.3 MB `libwgpu_native.so`), Joplin importer ~0.36 MB |
-| Tests | 15 `blood test` tests, 111 browser/CDP checks, 84 desktop `--selftest` checks |
+| Tests | 17 `blood test` tests, 115 browser/CDP checks, 84 desktop `--selftest` checks |
 | External deps | one root dep (`http`, with its `schedule`/`tls`/`tls.io`), `ui` + 6 kernel packages for the desktop member |
-| Releases shipped | v0.1.0 → v0.6.0 |
+| Releases shipped | v0.1.0 → v0.6.1 |
 
 ## What Blood got right
 
@@ -138,4 +138,4 @@ fonts, to-do lists, a Joplin importer and release automation.*
 5. Upstream-friendly `pkg/ui` conveniences: cursor shape option on `ui.run`, font-file helpers,
    multi-line fields.
 
-*— written after v0.5.2, updated for v0.6.0.*
+*— written after v0.5.2, updated for v0.6.1.*

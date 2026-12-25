@@ -238,7 +238,6 @@ priv fn reconcile_selection(mut s: Desktop) {
 priv fn on_title(move value: str) -> DesktopMsg { .TitleChanged { value: move value } }
 priv fn on_body(move value: str) -> DesktopMsg { .BodyChanged { value: move value } }
 priv fn on_todo_draft(move value: str) -> DesktopMsg { .TodoDraftChanged { value: move value } }
-priv fn pick_mode(mode: u64) -> DesktopMsg { .SetMode { mode } }
 
 // ------------------------------------------------------------------ update
 //
@@ -527,7 +526,7 @@ priv fn draw_primary(mut v: ui.View<DesktopMsg>, key: str, label: str, w: ui.Siz
     let hover: ui.Color = if enabled { ui.Color.mix_srgb(t.accent, fg, 0.14) } else { bg }
     let down: ui.Color = if enabled { ui.Color.mix_srgb(t.accent, ui.Color.from_rgb(0u32, 1.0), 0.16) } else { bg }
     let st = v.style(ui.Style {
-        font: ui.Font.aligned(14.0, ui.FACE_SEMIBOLD, .Center),
+        font: ui.Font.aligned(14.0, FACE_LIBRON_BOLD, .Center),
         bg: .Some(bg),
         hover_bg: .Some(hover),
         pressed_bg: .Some(down),
@@ -540,7 +539,7 @@ priv fn draw_primary(mut v: ui.View<DesktopMsg>, key: str, label: str, w: ui.Siz
 priv fn draw_ghost(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Theme, move msg: DesktopMsg, enabled: bool) {
     let ink: ui.Color = if enabled { t.muted } else { t.border }
     let st = v.style(ui.Style {
-        font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center),
+        font: ui.Font.aligned(13.0, FACE_LIBRON, .Center),
         color: .Some(ink),
         hover_color: .Some(if enabled { t.text } else { t.border }),
         pressed_color: .Some(if enabled { t.text } else { t.border }),
@@ -561,7 +560,7 @@ priv fn draw_sidebar_action(mut v: ui.View<DesktopMsg>, key: str, label: str, t:
     let hover: ui.Color = ui.Color.mix_srgb(t.accent, fg, 0.14)
     let down: ui.Color = ui.Color.mix_srgb(t.accent, ui.Color.from_rgb(0u32, 1.0), 0.16)
     let st = v.style(ui.Style {
-        font: ui.Font.aligned(14.0, ui.FACE_SEMIBOLD, .Left),
+        font: ui.Font.aligned(14.0, FACE_LIBRON_BOLD, .Left),
         bg: .Some(t.accent),
         hover_bg: .Some(hover),
         pressed_bg: .Some(down),
@@ -576,7 +575,7 @@ priv fn draw_sidebar_action(mut v: ui.View<DesktopMsg>, key: str, label: str, t:
 priv fn draw_remove(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Theme, move msg: DesktopMsg) {
     let red: ui.Color = ui.Color.srgb(0xe5u8, 0x48u8, 0x4du8, 1.0)
     let st = v.style(ui.Style {
-        font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center),
+        font: ui.Font.aligned(13.0, FACE_LIBRON, .Center),
         color: .Some(t.muted),
         hover_color: .Some(red),
         pressed_color: .Some(red),
@@ -590,6 +589,7 @@ priv fn draw_remove(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Them
 }
 
 priv fn draw_check(mut v: ui.View<DesktopMsg>, key: str, checked: bool, t: ui.Theme, move msg: DesktopMsg) {
+    // The tick is an icon glyph; Libron has no U+2713, so it stays on the system bold face.
     let fg: ui.Color = accent_fg(t.accent)
     let st = if checked {
         v.style(ui.Style {
@@ -631,8 +631,11 @@ priv fn draw_progress(mut v: ui.View<DesktopMsg>, t: ui.Theme, fraction: f32, tr
 
 priv fn draw_notes_list(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     if s.data.notes.len() == 0u64 {
-        let hint_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(t.muted) })
-        v.text("no-notes", "No notes yet. Create one to start writing.", hint_st)
+        let hint_st = v.style(ui.Style { font: ui.Font.sized(13.0, FACE_LIBRON), color: .Some(t.muted) })
+        v.col("no-notes", ui.Box { gap: 2.0 }, |mut v| {
+            v.text("l1", "No notes yet.", hint_st)
+            v.text("l2", "Create one to start writing.", hint_st)
+        })
     }
     let (regular_face, bold_face) = font_faces(s.data.config.font)
     for note in s.data.notes {
@@ -668,8 +671,11 @@ priv fn draw_notes_list(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
 priv fn draw_todos_sidebar(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     let (regular_face, _) = font_faces(s.data.config.font)
     if s.data.todos.len() == 0u64 {
-        let hint_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(t.muted) })
-        v.text("no-todos", "No to-dos yet. Add one to get started.", hint_st)
+        let hint_st = v.style(ui.Style { font: ui.Font.sized(13.0, FACE_LIBRON), color: .Some(t.muted) })
+        v.col("no-todos", ui.Box { gap: 2.0 }, |mut v| {
+            v.text("l1", "No to-dos yet.", hint_st)
+            v.text("l2", "Add one to get started.", hint_st)
+        })
     }
     let text_st = v.style(ui.Style {
         font: ui.Font.aligned(14.0, regular_face, .Left),
@@ -720,7 +726,7 @@ priv fn draw_todo_row(todo: buarlski.Todo, mut v: ui.View<DesktopMsg>, t: ui.The
     })
 }
 
-priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk: ui.tokens.Theme) {
+priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     // The chosen note font also styles the To-dos page: heading, summary, input, list text and empty hint.
     let (regular_face, bold_face) = font_faces(s.data.config.font)
     let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, bold_face), color: .Some(t.text) })
@@ -773,7 +779,10 @@ priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk:
     draw_progress(mut v, t, fraction, track_w)
     v.scroll("todos", ui.Box { h: .Fill, gap: 6.0 }, |mut v| {
         if total == 0u64 {
-            v.text("empty", "Nothing here yet. Type above and press Enter to add your first to-do.", sub_st)
+            v.col("empty", ui.Box { gap: 2.0 }, |mut v| {
+                v.text("l1", "Nothing here yet.", sub_st)
+                v.text("l2", "Type above and press Enter to add your first to-do.", sub_st)
+            })
         } else {
             for todo in s.data.todos { if !todo.done { draw_todo_row(todo, mut v, t, regular_face) } }
             for todo in s.data.todos { if todo.done { draw_todo_row(todo, mut v, t, regular_face) } }
@@ -783,11 +792,11 @@ priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk:
 
 priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     let (regular_face, bold_face) = font_faces(s.data.config.font)
-    let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, ui.FACE_BOLD), color: .Some(t.text) })
+    let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, FACE_LIBRON_BOLD), color: .Some(t.text) })
     let empty_heading_st = v.style(ui.Style { font: ui.Font.aligned(30.0, bold_face, .Center), color: .Some(t.text) })
-    let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_REGULAR), color: .Some(t.muted) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, FACE_LIBRON), color: .Some(t.muted) })
     let empty_sub_st = v.style(ui.Style { font: ui.Font.aligned(15.0, regular_face, .Center), color: .Some(t.muted) })
-    let label_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(t.muted) })
+    let label_st = v.style(ui.Style { font: ui.Font.sized(12.5, FACE_LIBRON_BOLD), color: .Some(t.muted) })
     let input_st = v.style(ui.Style {
         pad: ui.Insets.xy(10.0, 6.0),
         radius: 8.0,
@@ -828,7 +837,13 @@ priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
                 font: .Some(ui.Font.aligned(15.5, regular_face, .Left)),
                 style: body_st,
             }, on_body)
-            v.text_box("hint", "Changes save automatically to the same notes.json as the web app. This native build edits one line at a time; use the web app for long-form notes. To-dos live under “To-dos” in the sidebar.", .Fill, .Hug, sub_st)
+            // Kept as short explicit lines: the toolkit measures user-face (Libron) paragraphs with
+            // the fallback face, so auto-wrapped paragraphs would ellipsize instead of wrapping.
+            v.col("hint", ui.Box { gap: 2.0 }, |mut v| {
+                v.text("l1", "Changes save automatically to the same notes.json as the web app.", sub_st)
+                v.text("l2", "This native build edits one line at a time; use the web app for long-form notes.", sub_st)
+                v.text("l3", "To-dos live under “To-dos” in the sidebar.", sub_st)
+            })
         }
         .None => {
             // Every line is its own Hug-width text inside a centered column, so the heading, the
@@ -855,7 +870,7 @@ priv fn draw_theme_card(id: str, name: str, selected: bool, mut v: ui.View<Deskt
     let card_text: ui.Color = accent_color(text)
     let card_border: ui.Color = if selected { t.accent } else { accent_color(border) }
     let st = v.style(ui.Style {
-        font: ui.Font.aligned(13.5, ui.FACE_SEMIBOLD, .Left),
+        font: ui.Font.aligned(13.5, FACE_LIBRON_BOLD, .Left),
         color: .Some(card_text),
         bg: .Some(card_bg),
         hover_bg: .Some(ui.Color.mix_srgb(card_bg, card_text, 0.10)),
@@ -865,14 +880,14 @@ priv fn draw_theme_card(id: str, name: str, selected: bool, mut v: ui.View<Deskt
         radius: 9.0,
         pad: ui.Insets.xy(10.0, 0.0),
     })
-    let label: str = if selected { "✓  ${name}" } else { name.clone() }
+    let label: str = if selected { "•  ${name}" } else { name.clone() }
     v.button_box("theme-${id}", label, .Fill, .Fill, st, move DesktopMsg.SetTheme { id: id.clone() })
 }
 
 priv fn draw_theme_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
-    let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, ui.FACE_BOLD), color: .Some(t.text) })
-    let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_REGULAR), color: .Some(t.muted) })
-    let label_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(t.muted) })
+    let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, FACE_LIBRON_BOLD), color: .Some(t.text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, FACE_LIBRON), color: .Some(t.muted) })
+    let label_st = v.style(ui.Style { font: ui.Font.sized(12.5, FACE_LIBRON_BOLD), color: .Some(t.muted) })
     let current_theme: str = s.data.config.theme.clone()
     let current_accent: str = s.data.config.accent.clone()
     let current_font: str = s.data.config.font.clone()
@@ -881,7 +896,10 @@ priv fn draw_theme_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
         v.space()
         draw_primary(mut v, "theme-done", "Done", .Hug, 36.0, t, move DesktopMsg.CloseTheme, true)
     })
-    v.text_box("theme-sub", "Accent, font and palette apply straight away and save themselves — no extra step after Done. Fonts style note titles, note text and the notes list in both the desktop and web apps.", .Fill, .Hug, sub_st)
+    v.col("theme-sub", ui.Box { gap: 2.0 }, |mut v| {
+        v.text("l1", "Accent, font and palette apply and save instantly — no extra step after Done.", sub_st)
+        v.text("l2", "The chosen font styles notes, the notes list and the To-dos page; everything else uses Libron.", sub_st)
+    })
     // Accent and fonts stay visible; the 25 theme cards scroll below.
     v.text("accent-label", "Accent colour · ${current_accent}", label_st)
     v.row("accent-row", ui.Box { h: .Hug, gap: 10.0, align: .Center }, |mut v| {
@@ -949,14 +967,56 @@ priv fn draw_theme_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
     })
 }
 
+/// Two-tab switch (Notes / To-dos) drawn in Libron. Keeps the previous node ids
+/// (`mode.items.Notes` / `mode.items.To-dos`) so shortcuts and the self-test keep working.
+priv fn draw_mode_tabs(mut v: ui.View<DesktopMsg>, list_mode: u64, t: ui.Theme) {
+    let width: f32 = 232.0
+    let item_w: f32 = (width - 4.0) / 2.0
+    let track_st = v.style(ui.Style {
+        radius: 9.0,
+        bg: .Some(t.bg),
+        pad: ui.Insets.xy(2.0, 2.0),
+    })
+    v.stack("mode", ui.Box { style: track_st, w: .Fixed { pt: width }, h: .Fixed { pt: 30.0 } }, |mut v| {
+        v.row("rail", ui.Box.fill(), |mut v| {
+            v.decorative()
+            v.spacer("left", .Fixed { pt: if list_mode == 1u64 { item_w } else { 0.0 } }, .Fill)
+            let fill_st = v.style(ui.Style { radius: 7.0, bg: .Some(t.border) })
+            v.rect("choice", ui.Box { style: fill_st, w: .Fixed { pt: item_w }, h: .Fill })
+            v.spring_size()
+        })
+        v.row("items", ui.Box.fill(), |mut v| {
+            let notes_st = v.style(ui.Style {
+                font: ui.Font.aligned(13.0, FACE_LIBRON_BOLD, .Center),
+                color: .Some(if list_mode == 0u64 { t.text } else { t.muted }),
+                hover_color: .Some(t.text),
+                bg: .Some(ui.Color.clear()),
+                hover_bg: .Some(t.border.with_alpha(0.35)),
+                radius: 7.0,
+            })
+            v.button_box("Notes", "Notes", .Fixed { pt: item_w }, .Fill, notes_st, move DesktopMsg.SetMode { mode: 0u64 })
+            v.describe(if list_mode == 0u64 { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+            let todos_st = v.style(ui.Style {
+                font: ui.Font.aligned(13.0, FACE_LIBRON_BOLD, .Center),
+                color: .Some(if list_mode == 1u64 { t.text } else { t.muted }),
+                hover_color: .Some(t.text),
+                bg: .Some(ui.Color.clear()),
+                hover_bg: .Some(t.border.with_alpha(0.35)),
+                radius: 7.0,
+            })
+            v.button_box("To-dos", "To-dos", .Fixed { pt: item_w }, .Fill, todos_st, move DesktopMsg.SetMode { mode: 1u64 })
+            v.describe(if list_mode == 1u64 { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+        })
+    })
+}
+
 priv fn desktop_draw(s: Desktop, mut v: ui.View<DesktopMsg>) {
     let t: ui.Theme = desktop_theme(s)
-    let tk: ui.tokens.Theme = if theme_is_light(s.data.config.theme) { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }
     let list_mode: u64 = if s.mode == 2u64 { s.return_mode } else { s.mode }
     let root_st = v.style(ui.Style { bg: .Some(t.bg) })
     let side_st = v.style(ui.Style { bg: .Some(t.surface), border_w: 1.0, border: .Some(t.border) })
-    let brand_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_BOLD), color: .Some(t.text) })
-    let foot_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(t.muted) })
+    let brand_st = v.style(ui.Style { font: ui.Font.sized(22.0, FACE_LIBRON_BOLD), color: .Some(t.text) })
+    let foot_st = v.style(ui.Style { font: ui.Font.sized(13.0, FACE_LIBRON), color: .Some(t.muted) })
 
     v.key(ui.KeyIn.Char { ch: 110u32 }, ui.Mods { cmd: true, ctrl: true }, DesktopMsg.NewNote)
     v.key(ui.KeyIn.Char { ch: 110u32 }, ui.Mods { cmd: true }, DesktopMsg.NewNote)
@@ -972,7 +1032,7 @@ priv fn desktop_draw(s: Desktop, mut v: ui.View<DesktopMsg>) {
         v.row("layout", ui.Box.fill(), |mut v| {
             v.col("sidebar", ui.Box { w: .Fixed { pt: 264.0 }, h: .Fill, gap: 12.0, style: side_st, pad: ui.Insets.all(16.0) }, |mut v| {
                 v.text("brand", "buarlski", brand_st)
-                ui.kit.segments(mut v, "mode", ["Notes", "To-dos"], list_mode, 232.0, tk, pick_mode)
+                draw_mode_tabs(mut v, list_mode, t)
                 if list_mode == 0u64 {
                     draw_sidebar_action(mut v, "new-note", "New note", t, move DesktopMsg.NewNote)
                 } else {
@@ -993,7 +1053,7 @@ priv fn desktop_draw(s: Desktop, mut v: ui.View<DesktopMsg>) {
                 if s.mode == 2u64 {
                     draw_theme_main(s, mut v, t)
                 } else if s.mode == 1u64 {
-                    draw_todos_main(s, mut v, t, tk)
+                    draw_todos_main(s, mut v, t)
                 } else {
                     draw_notes_main(s, mut v, t)
                 }

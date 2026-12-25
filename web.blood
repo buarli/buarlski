@@ -180,7 +180,7 @@ const INDEX_HTML: str = r##"<!doctype html>
         <section class="tp-section" aria-labelledby="tp-fonts-heading">
           <div class="tp-section-head">
             <h3 id="tp-fonts-heading">Note font</h3>
-            <p>Used for note titles and body text. The bundled fonts are embedded in the app, so they work offline in the web and desktop versions.</p>
+            <p>Used for note titles, body text and the To-dos page. The bundled fonts are embedded in the app, so they work offline in the web and desktop versions.</p>
           </div>
           <div class="font-grid" id="fonts" role="group" aria-label="Note font"></div>
         </section>
@@ -304,14 +304,17 @@ const APP_CSS: str = r##"@font-face {
 :root {
   --accent: #e07a5f;
   --accent-fg: #1c1917;
-  --font-ui: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-system: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-libron: "Libron", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
+  /* Interface chrome (brand, tabs, buttons, labels, hints) uses the bundled Libron too; only text
+     explicitly styled by --font-note (notes, To-dos) changes with the chosen note font. */
+  --font-ui: var(--font-libron);
   --font-note: var(--font-libron);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --font-departure: "Departure Mono", "JetBrains Mono", ui-monospace, monospace;
   --font-jetbrains: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-fraunces: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --font-atkinson: "Atkinson Hyperlegible", var(--font-ui);
+  --font-atkinson: "Atkinson Hyperlegible", var(--font-system);
   --note-size: 17px;
   --line: 1.75;
   --doc-width: 800px;
@@ -829,13 +832,13 @@ kbd {
   width: 100%; height: 122px; padding: 11px 12px;
   border: 1px solid var(--border); border-radius: 10px;
   background: var(--bg); color: var(--text);
-  font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6;
+  font-family: var(--font-ui); font-size: 12.5px; line-height: 1.6;
   resize: vertical; outline: none;
   transition: border-color 0.18s ease, box-shadow 0.22s ease;
 }
 .css:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
 .hint { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
-.hint code { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 4px; border-radius: 4px; background: var(--hover); color: var(--text); }
+.hint code { font-family: var(--font-ui); font-size: 11.5px; padding: 1px 4px; border-radius: 4px; background: var(--hover); color: var(--text); }
 .spacer { flex: 1; }
 .btn {
   height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid transparent;
@@ -1048,7 +1051,7 @@ const APP_JS: str = r##"(() => {
     { id: 'jetbrains', label: 'JetBrains Mono', note: 'Coding monospace, tall x-height', badge: 'Bundled', size: '15.5px', sample: 'Lists, plans, code', stack: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
     { id: 'fraunces', label: 'Fraunces', note: 'Soft display serif, variable', badge: 'Bundled', size: '19px', sample: 'Soft serifs, bold ideas', stack: '"Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif' },
     { id: 'atkinson', label: 'Atkinson Hyperlegible', note: 'High-contrast, easy to read', badge: 'Bundled', size: '18.5px', sample: 'Easy on the eyes', stack: '"Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif' },
-    { id: 'sans', label: 'System Sans', note: 'Your desktop interface font', badge: 'System', size: '19px', sample: 'Clean and familiar', stack: 'var(--font-ui)' },
+    { id: 'sans', label: 'System Sans', note: 'Plain sans from your OS', badge: 'System', size: '19px', sample: 'Clean and familiar', stack: 'var(--font-system)' },
     { id: 'serif', label: 'System Serif', note: 'Classic serif from your OS', badge: 'System', size: '19px', sample: 'Timeless and readable', stack: '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif' },
     { id: 'mono', label: 'System Mono', note: 'Monospace from your OS', badge: 'System', size: '16px', sample: 'Fixed width, focused', stack: 'var(--font-mono)' }
   ];

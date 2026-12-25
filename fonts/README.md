@@ -40,8 +40,11 @@ TTF/OTF copies of the same five families in `../desktop/fontdata.blood` (regular
 Fraunces is split into static 400 and 700 instances; JetBrains Mono and Atkinson Hyperlegible use
 the same Latin subsets). At startup those files are decoded into `desktop-fonts/` inside the data
 directory and registered on the window's user face slots with `Window.font`; the picked font then
-styles note titles, note text, the notes list and the font picker chips themselves. The licenses
-above cover these copies too.
+styles note titles, note text, the notes list, the To-dos page and the font picker chips themselves.
+Libron is also the interface font in both apps: the web app sets `--font-ui: var(--font-libron)`,
+and the desktop app draws its chrome with the registered Libron regular/bold faces, so brand, tabs,
+buttons, labels and hints stay in Libron whichever note font is chosen. The licenses above cover
+these copies too.
 
 ## Regenerating
 
