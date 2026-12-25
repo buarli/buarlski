@@ -20,11 +20,21 @@ pub struct Config {
     custom_css: str = "",
 }
 
+/// One to-do item. Items are kept in the order they were added (newest first).
+@derive(std.Json, Eq, Show)
+pub struct Todo {
+    id: u64,
+    text: str = "",
+    done: bool = false,
+}
+
 /// The whole database, stored as one pretty-printed `notes.json` file.
+/// Files written before to-dos existed simply decode with an empty `todos` list.
 @derive(std.Json, Eq, Show)
 pub struct Data {
     next_id: u64 = 1,
     notes: Vec<Note> = [],
+    todos: Vec<Todo> = [],
     config: Config = Config {},
 }
 
@@ -35,21 +45,29 @@ pub struct NoteInput {
     body: str = "",
 }
 
-/// What the client receives on load: every note and the saved customization.
+/// Fields accepted when creating or updating a to-do item.
+@derive(std.Json, Eq, Show)
+pub struct TodoInput {
+    text: str = "",
+    done: bool = false,
+}
+
+/// What the client receives on load: every note, every to-do and the saved customization.
 @derive(std.Json, Eq, Show)
 pub struct Snapshot {
     notes: Vec<Note> = [],
+    todos: Vec<Todo> = [],
     config: Config = Config {},
 }
 
 @derive(Copy)
-priv enum StoreError {
+pub enum StoreError {
     Unreadable,
     Unwritable,
 }
 
 /// Reads `notes.json`; a missing or blank file starts a fresh database.
-priv fn load_data(path: str) -> Data needs { std.sys.Fs } fails { StoreError } {
+pub fn load_data(path: str) -> Data needs { std.sys.Fs } fails { StoreError } {
     let exists: bool = try {
         std.sys.Fs.exists(path)?
     } catch {
@@ -70,7 +88,7 @@ priv fn load_data(path: str) -> Data needs { std.sys.Fs } fails { StoreError } {
 }
 
 /// Atomically replaces `notes.json`, so a crash never leaves half a file behind.
-priv fn save_data(path: str, data: Data) needs { std.sys.Fs } fails { StoreError } {
+pub fn save_data(path: str, data: Data) needs { std.sys.Fs } fails { StoreError } {
     try {
         std.sys.write_text(path, std.json.encode_pretty(data))?
     } catch {
@@ -109,7 +127,7 @@ priv fn sanitize_config(c: Config) -> Config {
 }
 
 /// Adds a note at the top of the list and returns it.
-priv fn create_note(mut data: Data, input: NoteInput) -> Note {
+pub fn create_note(mut data: Data, input: NoteInput) -> Note {
     let note: Note = Note {
         id: data.next_id,
         title: input.title.clone(),
@@ -121,7 +139,7 @@ priv fn create_note(mut data: Data, input: NoteInput) -> Note {
 }
 
 /// Replaces a note's text and moves it to the top; `None` when `id` does not exist.
-priv fn edit_note(mut data: Data, id: u64, input: NoteInput) -> Option<Note> {
+pub fn edit_note(mut data: Data, id: u64, input: NoteInput) -> Option<Note> {
     let idx: u64 = match data.notes.find_index({ n => n.id == id }) {
         .Some(i) => i,
         .None => return .None,
@@ -138,7 +156,7 @@ priv fn edit_note(mut data: Data, id: u64, input: NoteInput) -> Option<Note> {
 }
 
 /// Removes a note; `false` when `id` does not exist.
-priv fn remove_note(mut data: Data, id: u64) -> bool {
+pub fn remove_note(mut data: Data, id: u64) -> bool {
     let idx: u64 = match data.notes.find_index({ n => n.id == id }) {
         .Some(i) => i,
         .None => return false,
@@ -149,6 +167,60 @@ priv fn remove_note(mut data: Data, id: u64) -> bool {
     } catch {
         std.NotFound { .. } => false,
     }
+}
+
+/// Adds a to-do at the top of the list and returns it.
+pub fn create_todo(mut data: Data, input: TodoInput) -> Todo {
+    let todo: Todo = Todo {
+        id: data.next_id,
+        text: input.text.clone(),
+        done: input.done,
+    }
+    data.next_id += 1
+    data.todos.insert(0, todo.clone()) ?? ()
+    todo
+}
+
+/// Updates a to-do in place (keeping its position); `None` when `id` does not exist.
+pub fn edit_todo(mut data: Data, id: u64, input: TodoInput) -> Option<Todo> {
+    let idx: u64 = match data.todos.find_index({ t => t.id == id }) {
+        .Some(i) => i,
+        .None => return .None,
+    }
+    let todo: Todo = try {
+        data.todos.remove(idx)?
+    } catch {
+        std.NotFound { .. } => return .None,
+    }
+    todo.text = input.text.clone()
+    todo.done = input.done
+    data.todos.insert(idx, todo.clone()) ?? ()
+    .Some(todo)
+}
+
+/// Removes a to-do; `false` when `id` does not exist.
+pub fn remove_todo(mut data: Data, id: u64) -> bool {
+    let idx: u64 = match data.todos.find_index({ t => t.id == id }) {
+        .Some(i) => i,
+        .None => return false,
+    }
+    try {
+        let _ = data.todos.remove(idx)?
+        true
+    } catch {
+        std.NotFound { .. } => false,
+    }
+}
+
+/// Drops every completed to-do and returns how many were removed.
+pub fn clear_done_todos(mut data: Data) -> u64 {
+    let kept: Vec<Todo> = []
+    for t in data.todos {
+        if !t.done { kept.push(t.clone()) }
+    }
+    let removed: u64 = data.todos.len() - kept.len()
+    data.todos = kept
+    removed
 }
 
 /// Replaces the stored settings with a sanitized copy.

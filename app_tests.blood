@@ -63,7 +63,7 @@ test "API creates, edits, reorders, deletes and persists notes and settings" {
             let empty: http.Response = http.call(.Get, "/api/notes")
             assert empty.status == 200
             let initial: Snapshot = std.json.decode<Snapshot>(response_text(empty))?
-            assert initial.notes.len() == 0 && initial.config == Config {}
+            assert initial.notes.len() == 0 && initial.todos.len() == 0 && initial.config == Config {}
 
             let first_res: http.Response = http.call(.Post, "/api/notes", "Content-Type: application/json", r#"{"title":"Groceries","body":"milk and eggs"}"#)
             assert first_res.status == 201
@@ -127,6 +127,147 @@ test "API creates, edits, reorders, deletes and persists notes and settings" {
             assert stored.notes == final.notes
             assert stored.config == cfg
             assert stored.next_id == 3
+        }
+    }
+}
+
+test "API creates, toggles, edits, clears and deletes to-dos" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/data")?
+        let state = std.sync.Shared.new_mutex<Data>(Data {})
+        defer std.sync.Shared.release_mutex(move state)
+        provide { AppLive(state, "/data/notes.json") } {
+            let first_res: http.Response = http.call(.Post, "/api/todos", "Content-Type: application/json", r#"{"text":"Buy milk"}"#)
+            assert first_res.status == 201
+            let first: Todo = std.json.decode<Todo>(response_text(first_res))?
+            assert first.id == 1u64 && first.text == "Buy milk" && !first.done
+
+            let second_res: http.Response = http.call(.Post, "/api/todos", "Content-Type: application/json", r#"{"text":"Walk dog","done":true}"#)
+            assert second_res.status == 201
+            let second: Todo = std.json.decode<Todo>(response_text(second_res))?
+            assert second.id == 2u64 && second.text == "Walk dog" && second.done
+
+            let blank_res: http.Response = http.call(.Post, "/api/todos", "Content-Type: application/json", r#"{"text":"   "}"#)
+            assert blank_res.status == 422
+            let bad_body_res: http.Response = http.call(.Post, "/api/todos", "Content-Type: application/json", "{ nope")
+            assert bad_body_res.status == 422
+            let wrong_method: http.Response = http.call(.Post, "/api/todos/1", "Content-Type: application/json", "{}")
+            assert wrong_method.status == 405
+
+            let toggle_res: http.Response = http.call(.Put, "/api/todos/1", "Content-Type: application/json", r#"{"text":"Buy milk","done":true}"#)
+            assert toggle_res.status == 200
+            let toggled: Todo = std.json.decode<Todo>(response_text(toggle_res))?
+            assert toggled.id == 1u64 && toggled.text == "Buy milk" && toggled.done
+
+            let edit_res: http.Response = http.call(.Put, "/api/todos/2", "Content-Type: application/json", r#"{"text":"Walk the dog","done":false}"#)
+            assert edit_res.status == 200
+            let edited: Todo = std.json.decode<Todo>(response_text(edit_res))?
+            assert edited.id == 2u64 && edited.text == "Walk the dog" && !edited.done
+
+            let missing_res: http.Response = http.call(.Put, "/api/todos/99", "Content-Type: application/json", r#"{"text":"x"}"#)
+            assert missing_res.status == 404
+            let bad_id_res: http.Response = http.call(.Put, "/api/todos/abc", "Content-Type: application/json", r#"{"text":"x"}"#)
+            assert bad_id_res.status == 404
+            let invalid_edit: http.Response = http.call(.Put, "/api/todos/2", "Content-Type: application/json", r#"{"text":""}"#)
+            assert invalid_edit.status == 422
+
+            // Notes and to-dos share one id sequence and one snapshot.
+            let note_res: http.Response = http.call(.Post, "/api/notes", "Content-Type: application/json", r#"{"title":"Shared ids"}"#)
+            assert note_res.status == 201
+            let note: Note = std.json.decode<Note>(response_text(note_res))?
+            assert note.id == 3u64
+
+            let listed_res: http.Response = http.call(.Get, "/api/notes")
+            let listed: Snapshot = std.json.decode<Snapshot>(response_text(listed_res))?
+            assert listed.todos.len() == 2 && listed.todos[0] == edited && listed.todos[1] == toggled
+            assert listed.notes.len() == 1 && listed.notes[0] == note
+
+            let stored_before: Data = load_data("/data/notes.json")?
+            assert stored_before.todos.len() == 2
+
+            let clear_res: http.Response = http.call(.Post, "/api/todos/clear", "Content-Type: application/json", "{}")
+            assert clear_res.status == 200
+            assert response_text(clear_res).contains("\"cleared\":1")
+            let after_clear: Data = load_data("/data/notes.json")?
+            assert after_clear.todos.len() == 1 && after_clear.todos[0] == edited
+            assert after_clear.notes.len() == 1 && after_clear.next_id == 4u64
+
+            let clear_again: http.Response = http.call(.Post, "/api/todos/clear", "Content-Type: application/json", "{}")
+            assert clear_again.status == 200
+            assert response_text(clear_again).contains("\"cleared\":0")
+
+            let del_res: http.Response = http.call(.Delete, "/api/todos/2")
+            assert del_res.status == 204 && http.Body.is_empty(del_res.body)
+            let del_again: http.Response = http.call(.Delete, "/api/todos/2")
+            assert del_again.status == 404
+            let final_res: http.Response = http.call(.Get, "/api/notes")
+            let final: Snapshot = std.json.decode<Snapshot>(response_text(final_res))?
+            assert final.todos.len() == 0 && final.notes.len() == 1
+        }
+    }
+}
+
+test "a notes file written before to-dos existed loads and accepts to-dos" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/data")?
+        std.sys.write_text("/data/notes.json", r##"{
+  "next_id": 5,
+  "notes": [
+    { "id": 4, "title": "Written earlier", "body": "on disk" }
+  ],
+  "config": { "theme": "dark", "accent": "#e07a5f", "custom_css": "" }
+}"##)?
+        let loaded: Data = load_data("/data/notes.json")?
+        assert loaded.todos.len() == 0 && loaded.notes.len() == 1 && loaded.next_id == 5u64
+        let state = std.sync.Shared.new_mutex<Data>(loaded)
+        defer std.sync.Shared.release_mutex(move state)
+        provide { AppLive(state, "/data/notes.json") } {
+            let created_res: http.Response = http.call(.Post, "/api/todos", "Content-Type: application/json", r#"{"text":"First to-do"}"#)
+            assert created_res.status == 201
+            let created: Todo = std.json.decode<Todo>(response_text(created_res))?
+            assert created.id == 5u64 && created.text == "First to-do"
+            let stored: Data = load_data("/data/notes.json")?
+            assert stored.notes.len() == 1 && stored.notes[0].title == "Written earlier"
+            assert stored.todos.len() == 1 && stored.todos[0].id == 5u64
+            assert stored.next_id == 6u64
+        }
+    }
+}
+
+test "external desktop edits are picked up and never overwritten by the web app" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/data")?
+        let state = std.sync.Shared.new_mutex<Data>(Data {})
+        defer std.sync.Shared.release_mutex(move state)
+        provide { AppLive(state, "/data/notes.json") } {
+            let first_res: http.Response = http.call(.Post, "/api/notes", "Content-Type: application/json", r#"{"title":"Web note"}"#)
+            assert first_res.status == 201
+
+            // The desktop app writes directly to the shared file while the server is running.
+            let disk: Data = load_data("/data/notes.json")?
+            let desktop_note: Note = create_note(mut disk, NoteInput { title: "Desktop note", body: "" })
+            let desktop_todo: Todo = create_todo(mut disk, TodoInput { text: "Desktop to-do", done: false })
+            save_data("/data/notes.json", disk)?
+
+            // A web read already sees the desktop's changes.
+            let listed: Snapshot = std.json.decode<Snapshot>(response_text(http.call(.Get, "/api/notes")))?
+            assert listed.notes.len() == 2 && listed.notes[0] == desktop_note && listed.todos.len() == 1 && listed.todos[0] == desktop_todo
+
+            // A web write reloads first, so it keeps the desktop's note and to-do and continues the id sequence.
+            let second_res: http.Response = http.call(.Post, "/api/notes", "Content-Type: application/json", r#"{"title":"Web note 2"}"#)
+            assert second_res.status == 201
+            let second: Note = std.json.decode<Note>(response_text(second_res))?
+            assert second.id == desktop_todo.id + 1u64
+            let stored: Data = load_data("/data/notes.json")?
+            assert stored.notes.len() == 3 && stored.notes[0] == second && stored.notes[1] == desktop_note
+            assert stored.todos.len() == 1 && stored.todos[0] == desktop_todo
+            assert stored.next_id == second.id + 1u64
+
+            // Toggling a desktop to-do from the web app also works on the merged state.
+            let toggle_res: http.Response = http.call(.Put, "/api/todos/${desktop_todo.id}", "Content-Type: application/json", r#"{"text":"Desktop to-do","done":true}"#)
+            assert toggle_res.status == 200
+            let after: Data = load_data("/data/notes.json")?
+            assert after.todos.len() == 1 && after.todos[0].done && after.notes.len() == 3
         }
     }
 }

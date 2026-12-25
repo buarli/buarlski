@@ -1,0 +1,259 @@
+namespace buarlski_desktop
+
+// Headless end-to-end check for the native app: drives `desktop_draw` / `desktop_on` through a
+// real `ui.Scene` (no GPU or display needed) against a scratch `notes.json`.
+// Run with `buarlski-desktop --selftest`; exits 0 when every check passes.
+
+priv fn check(cond: bool, label: str) -> u64 needs { std.sys.Stdio } {
+    if cond {
+        std.sys.Stdio.eprintln("ok - ${label}")
+        0u64
+    } else {
+        std.sys.Stdio.eprintln("FAIL - ${label}")
+        1u64
+    }
+}
+
+pub fn selftest_run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let base: str = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+    let dir: str = std.path.join(base, "buarlski-desktop-selftest")
+    let path: str = std.path.join(dir, "notes.json")
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+    } catch {
+        _ => {
+            std.sys.Stdio.eprintln("selftest: could not create scratch directory")
+            return 1u8
+        }
+    }
+    // Start from a pre-to-do database with one note and a custom accent.
+    let legacy: str = r##"{"next_id":5,"notes":[{"id":4,"title":"Old note","body":"old body"}],"config":{"theme":"dark","accent":"#8b7fd6","custom_font":"x"}}"##
+    try {
+        std.sys.write_text(path, legacy)?
+    } catch {
+        _ => {
+            std.sys.Stdio.eprintln("selftest: could not write scratch notes.json")
+            return 1u8
+        }
+    }
+    let loaded: buarlski.Data = try {
+        buarlski.load_data(path)?
+    } catch {
+        buarlski.StoreError.Unreadable | buarlski.StoreError.Unwritable => {
+            std.sys.Stdio.eprintln("selftest: could not load scratch notes.json")
+            return 1u8
+        }
+    }
+
+    let fails: u64 = 0u64
+    fails += check(loaded.notes.len() == 1u64 && loaded.todos.len() == 0u64, "legacy notes.json decodes with empty todos")
+    fails += check(accent_color("#8b7fd6").r > 0.1 && accent_color("#abc").a > 0.9 && accent_color("nope").r > 0.0, "accent colors parse")
+
+    let app = desktop_state(move loaded, path.clone())
+    fails += check(app.selected == 4u64 && app.title == "Old note" && app.body == "old body", "first note selected on boot")
+    fails += check(desktop_title(buarlski.Note { id: 1u64, title: "  ", body: "" }) == "Untitled", "blank title shows Untitled")
+
+    let w = ui.Scene.new<DesktopMsg>(1040.0, 700.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+
+    let root = ui.key("root")
+    let layout = root.child("layout")
+    let sidebar = layout.child("sidebar")
+    let main = layout.child("main")
+    let title_id = main.child("note-title")
+    let body_id = main.child("note-body")
+    let todo_id = main.child("add").child("todo-input")
+    let todos_tab = sidebar.child("mode").child("items").child("To-dos")
+    let notes_tab = sidebar.child("mode").child("items").child("Notes")
+
+    fails += check(w.rect_of(main) is .Some(_), "main pane lays out")
+    fails += check(w.a11y.node(title_id) is .Some(_) && w.a11y.node(body_id) is .Some(_), "editor fields exist")
+
+    // --- New note button creates a note, selects it, focuses the title and persists.
+    w.input_with(mut app, .Activate { id: sidebar.child("new-note") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.notes.len() == 2u64 && app.selected == 5u64 && app.title == "" && app.body == "", "New note creates and selects id 5")
+    fails += check(ui.Scene.focused(w) == title_id, "New note focuses the title field")
+    fails += check((buarlski.load_data(path) ?? buarlski.Data {}).notes.len() == 2u64, "new note persisted")
+
+    // --- Typing title and body updates memory and disk.
+    fails += check(w.edit_field_with(mut app, title_id, ui.FieldChange { operation: .Type, text: "Fresh note", selection: ui.FieldSelection { anchor: 0u64, caret: 0u64 } }, desktop_draw, desktop_on), "title field accepts typing")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.title == "Fresh note" && app.data.notes[0].title == "Fresh note", "title buffer and note updated")
+    let disk1: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
+    fails += check(disk1.notes[0].title == "Fresh note" && disk1.notes[0].body == "", "title persisted")
+
+    w.input_with(mut app, .Focus { id: body_id }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(w.edit_field_with(mut app, body_id, ui.FieldChange { operation: .Type, text: "Body line", selection: ui.FieldSelection { anchor: 0u64, caret: 0u64 } }, desktop_draw, desktop_on), "body field accepts typing")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    let disk2: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
+    fails += check(app.body == "Body line" && disk2.notes[0].body == "Body line", "body persisted")
+    fails += check(disk2.todos.len() == 0u64 && disk2.config.accent == "#8b7fd6", "saving keeps todos empty and config intact")
+
+    // --- Selecting the old note loads its text; deleting removes it and falls back to the remaining note.
+    w.input_with(mut app, .Activate { id: sidebar.child("list").child("note-4") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.selected == 4u64 && app.title == "Old note" && app.body == "old body", "sidebar click selects old note")
+
+    w.input_with(mut app, .Activate { id: main.child("head").child("delete-note") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.notes.len() == 1u64 && app.selected == 5u64 && app.title == "Fresh note", "Delete note removes it and selects the next one")
+    fails += check((buarlski.load_data(path) ?? buarlski.Data {}).notes.len() == 1u64, "delete persisted")
+
+    // --- Switch to To-dos with the segmented control.
+    w.input_with(mut app, .Activate { id: todos_tab }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.mode == 1u64, "To-dos segment switches mode")
+    fails += check(w.a11y.node(todo_id) is .Some(_) && w.a11y.node(title_id) is .None, "todo input replaces note fields")
+
+    // --- Type a to-do and press Enter: it is added, persisted, field cleared and refocused.
+    w.input_with(mut app, .Focus { id: todo_id }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(w.edit_field_with(mut app, todo_id, ui.FieldChange { operation: .Type, text: "Buy milk", selection: ui.FieldSelection { anchor: 0u64, caret: 0u64 } }, desktop_draw, desktop_on), "todo field accepts typing")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.todo_draft == "Buy milk", "todo draft updated")
+    w.input_with(mut app, .Key { key: ui.KeyIn.Enter }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.todos.len() == 1u64 && app.data.todos[0].text == "Buy milk" && !app.data.todos[0].done && app.data.todos[0].id == 6u64, "Enter adds the to-do")
+    fails += check(app.todo_draft == "" && ui.Scene.focused(w) == todo_id, "todo field cleared and refocused")
+    fails += check((buarlski.load_data(path) ?? buarlski.Data {}).todos.len() == 1u64, "to-do persisted")
+
+    // --- Add a second to-do through the Add button.
+    fails += check(w.edit_field_with(mut app, todo_id, ui.FieldChange { operation: .Type, text: "Walk dog", selection: ui.FieldSelection { anchor: 0u64, caret: 0u64 } }, desktop_draw, desktop_on), "todo field accepts second entry")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    w.input_with(mut app, .Activate { id: main.child("add").child("add-todo") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.todos.len() == 2u64 && app.data.todos[0].id == 7u64 && app.data.todos[0].text == "Walk dog" && app.todo_draft == "", "Add button adds newest first and clears input")
+
+    // --- Blank drafts are ignored.
+    w.input_with(mut app, .Activate { id: main.child("add").child("add-todo") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.todos.len() == 2u64, "blank to-do ignored")
+
+    // --- Toggle from the main list, then from the sidebar, checking persistence each time.
+    w.input_with(mut app, .Activate { id: main.child("todos").child("row-7").child("check") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.todos[0].done && !app.data.todos[1].done, "main checkbox toggles done")
+    let disk3: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
+    fails += check(disk3.todos[0].done && !disk3.todos[1].done, "toggle persisted")
+
+    w.input_with(mut app, .Activate { id: sidebar.child("list").child("side-todo-6").child("text") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.todos[1].done, "sidebar row toggles done")
+    w.input_with(mut app, .Activate { id: sidebar.child("list").child("side-todo-6").child("check") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(!app.data.todos[1].done, "sidebar checkbox untoggles")
+
+    // --- Delete one to-do, then clear the completed one.
+    w.input_with(mut app, .Activate { id: main.child("todos").child("row-7").child("delete") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.todos.len() == 1u64 && app.data.todos[0].id == 6u64, "row delete removes the to-do")
+    w.input_with(mut app, .Activate { id: sidebar.child("list").child("side-todo-6").child("check") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    w.input_with(mut app, .Activate { id: main.child("head").child("clear-done") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.todos.len() == 0u64, "Clear completed empties the list")
+    let disk4: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
+    fails += check(disk4.todos.len() == 0u64 && disk4.notes.len() == 1u64, "clear persisted and notes untouched")
+    // Clearing again is a safe no-op.
+    w.input_with(mut app, .Activate { id: main.child("head").child("clear-done") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.todos.len() == 0u64, "clear on empty list is a no-op")
+
+    // --- Theme toggle and keyboard commands.
+    w.input_with(mut app, .Activate { id: sidebar.child("foot").child("theme") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.light, "theme button switches to light")
+    fails += check(w.rect_of(main) is .Some(_), "light theme still lays out")
+    w.input_with(mut app, .Activate { id: sidebar.child("foot").child("theme") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(!app.light, "theme button switches back to dark")
+
+    w.input_with(mut app, .Key { key: ui.KeyIn.Char { ch: 115u32 }, mods: ui.Mods { ctrl: true } }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.status == "Saved", "Ctrl+S reports Saved")
+    w.input_with(mut app, .Key { key: ui.KeyIn.Char { ch: 110u32 }, mods: ui.Mods { ctrl: true } }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.mode == 0u64 && app.data.notes.len() == 2u64 && app.selected == 8u64 && app.title == "", "Ctrl+N from To-dos creates a note in Notes mode")
+    fails += check(ui.Scene.focused(w) == title_id, "Ctrl+N focuses the title")
+
+    // --- Switching back to To-dos and then to Notes keeps both lists.
+    w.input_with(mut app, .Activate { id: todos_tab }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.mode == 1u64 && w.a11y.node(todo_id) is .Some(_), "To-dos tab shows the todo input again")
+    w.input_with(mut app, .Activate { id: notes_tab }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.mode == 0u64 && app.selected == 8u64 && w.a11y.node(title_id) is .Some(_) && w.a11y.node(todo_id) is .None, "Notes tab returns to the editor")
+
+    // --- Deleting every note shows the empty state; its button creates a fresh note.
+    w.input_with(mut app, .Activate { id: main.child("head").child("delete-note") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    w.input_with(mut app, .Activate { id: main.child("head").child("delete-note") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.notes.len() == 0u64 && app.selected == 0u64, "deleting the last note selects none")
+    fails += check(w.a11y.node(main.child("empty").child("first-note")) is .Some(_), "empty state shows Create your first note")
+    w.input_with(mut app, .Activate { id: main.child("empty").child("first-note") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.data.notes.len() == 1u64 && app.selected == 9u64 && app.title == "", "empty-state button creates a note")
+
+    // --- Interleaved edits from the web app (another writer of notes.json) are kept.
+    let web1: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
+    let _ = buarlski.create_note(mut web1, buarlski.NoteInput { title: "From web", body: "" })
+    let web_todo: buarlski.Todo = buarlski.create_todo(mut web1, buarlski.TodoInput { text: "Web todo", done: false })
+    let _ = try { buarlski.save_data(path, web1)?; true } catch { _ => false }
+    w.input_with(mut app, .Activate { id: todos_tab }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.mode == 1u64 && app.data.todos.len() == 1u64 && app.data.todos[0] == web_todo && app.data.notes.len() == 2u64 && app.data.notes[0].title == "From web", "desktop picks up an external web edit when switching lists")
+
+    w.input_with(mut app, .Focus { id: todo_id }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(w.edit_field_with(mut app, todo_id, ui.FieldChange { operation: .Type, text: "Typed after web", selection: ui.FieldSelection { anchor: 0u64, caret: 0u64 } }, desktop_draw, desktop_on), "todo field accepts typing after external edit")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    w.input_with(mut app, .Key { key: ui.KeyIn.Enter }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    let merged1: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
+    fails += check(merged1.todos.len() == 2u64 && merged1.todos[0].text == "Typed after web" && merged1.todos[1].id == web_todo.id && merged1.notes.len() == 2u64 && merged1.notes[0].title == "From web", "desktop add keeps the web note and to-do")
+    fails += check(app.data.todos.len() == 2u64 && app.data.notes.len() == 2u64, "desktop view refreshes from merged data")
+
+    // Another external write: a new note and toggling the web to-do done.
+    let web2: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
+    let _ = buarlski.create_note(mut web2, buarlski.NoteInput { title: "Second web note", body: "" })
+    let _ = buarlski.edit_todo(mut web2, web_todo.id, buarlski.TodoInput { text: "Web todo", done: true })
+    let _ = try { buarlski.save_data(path, web2)?; true } catch { _ => false }
+    w.input_with(mut app, .Activate { id: main.child("todos").child("row-12").child("check") }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    let merged2: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
+    fails += check(merged2.notes.len() == 3u64 && merged2.notes[0].title == "Second web note", "external note survives a desktop to-do toggle")
+    fails += check(merged2.todos.len() == 2u64 && merged2.todos[0].id == 12u64 && merged2.todos[0].done && merged2.todos[1].id == web_todo.id && merged2.todos[1].done, "both to-dos are done after merge")
+    fails += check(app.data.notes.len() == 3u64 && app.data.todos.len() == 2u64 && app.data.todos[0].done, "desktop state shows merged data after toggle")
+
+    // Typing into the selected note after another external edit keeps that edit too.
+    w.input_with(mut app, .Activate { id: notes_tab }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(app.mode == 0u64 && app.selected == 9u64 && app.title == "" && app.data.notes.len() == 3u64, "switching to Notes keeps the merged note")
+    w.input_with(mut app, .Focus { id: title_id }, desktop_draw, desktop_on)
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    fails += check(w.edit_field_with(mut app, title_id, ui.FieldChange { operation: .Type, text: "Merged title", selection: ui.FieldSelection { anchor: 0u64, caret: 0u64 } }, desktop_draw, desktop_on), "title field accepts typing after external edits")
+    let _ = w.step_with(app, mut sh, text, desktop_draw)
+    let merged3: buarlski.Data = buarlski.load_data(path) ?? buarlski.Data {}
+    fails += check(merged3.notes.len() == 3u64 && merged3.notes[0].title == "Second web note" && merged3.notes[2].id == 9u64 && merged3.notes[2].title == "Merged title", "title edit merges with external notes")
+    fails += check(merged3.todos.len() == 2u64 && merged3.todos[0].done && merged3.todos[1].done, "to-dos kept during title edit")
+
+    // --- Boot state for a database holding only to-dos opens on To-dos.
+    let only_todos: buarlski.Data = buarlski.Data { next_id: 3u64, todos: [buarlski.Todo { id: 2u64, text: "Solo", done: false }] }
+    let booted = desktop_state(move only_todos, path.clone())
+    fails += check(booted.mode == 1u64 && booted.selected == 0u64, "to-do-only database boots into To-dos mode")
+
+    if fails == 0u64 {
+        std.sys.Stdio.write_out("\nALL DESKTOP SELFTEST CHECKS PASSED\n") ?? ()
+        0u8
+    } else {
+        std.sys.Stdio.eprintln("\n${fails} desktop selftest check(s) FAILED")
+        1u8
+    }
+}
+

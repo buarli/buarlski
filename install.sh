@@ -1,14 +1,15 @@
 #!/bin/sh
-# Install a prebuilt buarlski binary from GitHub releases.
+# Install prebuilt buarlski binaries (web app + native desktop app) from GitHub releases.
 #
-# Usage: sh install.sh [--version TAG] [--dir DIR] [--repo OWNER/REPO]
+# Usage: sh install.sh [--version TAG] [--dir DIR] [--lib-dir DIR] [--repo OWNER/REPO]
 #
-# Environment variables: BUARLSKI_VERSION, BUARLSKI_INSTALL_DIR, BUARLSKI_REPO
+# Environment variables: BUARLSKI_VERSION, BUARLSKI_INSTALL_DIR, BUARLSKI_LIB_DIR, BUARLSKI_REPO
 set -eu
 
 REPO="${BUARLSKI_REPO:-buarli/buarlski}"
 VERSION="${BUARLSKI_VERSION:-latest}"
 INSTALL_DIR="${BUARLSKI_INSTALL_DIR:-$HOME/.local/bin}"
+LIB_DIR="${BUARLSKI_LIB_DIR:-$(dirname "$INSTALL_DIR")/lib/buarlski}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'buarlski-install: %s\n' "$*" >&2; exit 1; }
@@ -16,12 +17,13 @@ die() { printf 'buarlski-install: %s\n' "$*" >&2; exit 1; }
 usage() {
   cat <<'EOF'
 usage: install.sh [options]
-  --version TAG      Release tag to install, e.g. v0.1.0 (default: latest)
-  --dir DIR          Directory for the buarlski binary (default: $HOME/.local/bin)
+  --version TAG      Release tag to install, e.g. v0.3.0 (default: latest)
+  --dir DIR          Directory for the buarlski and buarlski-desktop binaries (default: $HOME/.local/bin)
+  --lib-dir DIR      Directory for the desktop renderer library (default: <parent of --dir>/lib/buarlski)
   --repo OWNER/REPO  GitHub repository (default: buarli/buarlski)
   -h, --help         Show this help
 
-Environment: BUARLSKI_VERSION, BUARLSKI_INSTALL_DIR, BUARLSKI_REPO
+Environment: BUARLSKI_VERSION, BUARLSKI_INSTALL_DIR, BUARLSKI_LIB_DIR, BUARLSKI_REPO
 EOF
 }
 
@@ -31,6 +33,8 @@ while [ $# -gt 0 ]; do
     --version=*) VERSION=${1#*=}; shift ;;
     --dir) [ $# -ge 2 ] || die "--dir needs a value"; INSTALL_DIR=$2; shift 2 ;;
     --dir=*) INSTALL_DIR=${1#*=}; shift ;;
+    --lib-dir) [ $# -ge 2 ] || die "--lib-dir needs a value"; LIB_DIR=$2; shift 2 ;;
+    --lib-dir=*) LIB_DIR=${1#*=}; shift ;;
     --repo) [ $# -ge 2 ] || die "--repo needs a value"; REPO=$2; shift 2 ;;
     --repo=*) REPO=${1#*=}; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -89,10 +93,28 @@ mkdir -p "$INSTALL_DIR"
 cp "$BIN" "$INSTALL_DIR/buarlski.tmp.$$"
 chmod 755 "$INSTALL_DIR/buarlski.tmp.$$"
 mv -f "$INSTALL_DIR/buarlski.tmp.$$" "$INSTALL_DIR/buarlski"
-
 say "Installed $INSTALL_DIR/buarlski ($TAG)"
+
+DESKTOP=$(find "$TMP/unpack" -type f -name buarlski-desktop | head -n 1)
+WGPU_LIB=$(find "$TMP/unpack" -type f -name libwgpu_native.so | head -n 1)
+if [ -n "$DESKTOP" ] && [ -n "$WGPU_LIB" ]; then
+  mkdir -p "$INSTALL_DIR" "$LIB_DIR"
+  cp "$DESKTOP" "$INSTALL_DIR/buarlski-desktop.tmp.$$"
+  chmod 755 "$INSTALL_DIR/buarlski-desktop.tmp.$$"
+  mv -f "$INSTALL_DIR/buarlski-desktop.tmp.$$" "$INSTALL_DIR/buarlski-desktop"
+  cp "$WGPU_LIB" "$LIB_DIR/libwgpu_native.so.tmp.$$"
+  chmod 644 "$LIB_DIR/libwgpu_native.so.tmp.$$"
+  mv -f "$LIB_DIR/libwgpu_native.so.tmp.$$" "$LIB_DIR/libwgpu_native.so"
+  say "Installed $INSTALL_DIR/buarlski-desktop (renderer library in $LIB_DIR)"
+else
+  say "Note: this release does not include the desktop app; installed the web app only"
+fi
+
 case ":$PATH:" in
-  *":$INSTALL_DIR:"*) say "Run 'buarlski' and open http://127.0.0.1:8787" ;;
-  *) say "Note: $INSTALL_DIR is not on your PATH yet. Run:"
-     say "  $INSTALL_DIR/buarlski" ;;
+  *":$INSTALL_DIR:"*)
+    say "Run 'buarlski' and open http://127.0.0.1:8787, or run 'buarlski-desktop' for the native window" ;;
+  *)
+    say "Note: $INSTALL_DIR is not on your PATH yet. Run:"
+    say "  $INSTALL_DIR/buarlski"
+    if [ -n "$DESKTOP" ] && [ -n "$WGPU_LIB" ]; then say "  $INSTALL_DIR/buarlski-desktop"; fi ;;
 esac

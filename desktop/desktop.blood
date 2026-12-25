@@ -1,0 +1,641 @@
+namespace buarlski_desktop
+
+/// Everything the native window can ask for. The handler updates `Desktop`, persists when needed
+/// and returns the (usually unchanged) command queue.
+enum DesktopMsg {
+    SetMode { mode: u64 }
+    NewNote
+    SelectNote { id: u64 }
+    DeleteNote
+    TitleChanged { value: str }
+    BodyChanged { value: str }
+    Save
+    ToggleTheme
+    TodoDraftChanged { value: str }
+    AddTodo
+    FocusTodo
+    ToggleTodo { id: u64, done: bool }
+    DeleteTodo { id: u64 }
+    ClearDone
+}
+
+/// The native app's whole state. It shares `notes.json` with the web app through `buarlski.store`.
+struct Desktop {
+    data: buarlski.Data = buarlski.Data {},
+    path: str = "",
+    mode: u64 = 0u64,
+    selected: u64 = 0u64,
+    title: str = "",
+    body: str = "",
+    todo_draft: str = "",
+    status: str = "Saved",
+    light: bool = false,
+}
+
+// ------------------------------------------------------------------ ids
+
+priv fn main_id() -> ui.Id {
+    ui.key("root").child("layout").child("main")
+}
+
+priv fn title_field_id() -> ui.Id {
+    main_id().child("note-title")
+}
+
+priv fn todo_input_id() -> ui.Id {
+    main_id().child("add").child("todo-input")
+}
+
+// ------------------------------------------------------------------ state helpers
+
+priv fn desktop_title(note: buarlski.Note) -> str {
+    let trimmed: str = note.title.trim()
+    if trimmed.is_empty() { "Untitled" } else { trimmed.clone() }
+}
+
+/// Copies the selected note's stored title/body into the editor buffers.
+priv fn load_selected(mut s: Desktop, id: u64) {
+    s.selected = id
+    s.title = ""
+    s.body = ""
+    match s.data.notes.find_index({ n => n.id == id }) {
+        .Some(i) => {
+            s.title = s.data.notes[i].title.clone()
+            s.body = s.data.notes[i].body.clone()
+        }
+        .None => {}
+    }
+}
+
+/// Reads `notes.json` from disk; `None` when the file is unreadable or corrupt.
+priv fn read_disk(path: str) -> Option<buarlski.Data> needs { std.sys.Fs } {
+    try {
+        .Some(buarlski.load_data(path)?)
+    } catch {
+        buarlski.StoreError.Unreadable | buarlski.StoreError.Unwritable => .None,
+    }
+}
+
+/// Reloads the shared database so changes made by the web app (or another process) are kept.
+/// Returns `false` and updates the footer status when the file cannot be read.
+priv fn reload(mut s: Desktop) -> bool needs { std.sys.Fs } {
+    match read_disk(s.path) {
+        .Some(fresh) => {
+            s.data = fresh
+            true
+        }
+        .None => {
+            s.status = "Could not read notes.json"
+            false
+        }
+    }
+}
+
+/// Writes the whole database atomically and reports the outcome in the footer status.
+priv fn persist(mut s: Desktop) -> bool needs { std.sys.Fs } {
+    let ok: bool = try {
+        let _ = buarlski.save_data(s.path, s.data)?
+        true
+    } catch {
+        buarlski.StoreError.Unreadable | buarlski.StoreError.Unwritable => false,
+    }
+    s.status = if ok { "Saved" } else { "Save failed" }
+    ok
+}
+
+priv fn next_note_after_removal(s: Desktop) -> u64 {
+    if s.data.notes.len() > 0u64 { s.data.notes[0].id } else { 0u64 }
+}
+
+/// After a reload, makes sure the editor buffers still describe an existing note.
+priv fn reconcile_selection(mut s: Desktop) {
+    if s.selected != 0u64 {
+        match s.data.notes.find_index({ n => n.id == s.selected }) {
+            .Some(i) => {
+                if s.title != s.data.notes[i].title { s.title = s.data.notes[i].title.clone() }
+                if s.body != s.data.notes[i].body { s.body = s.data.notes[i].body.clone() }
+            }
+            .None => load_selected(mut s, next_note_after_removal(s)),
+        }
+    } else if s.data.notes.len() > 0u64 {
+        load_selected(mut s, next_note_after_removal(s))
+    }
+}
+
+// ------------------------------------------------------------------ message helpers
+
+priv fn on_title(move value: str) -> DesktopMsg { .TitleChanged { value: move value } }
+priv fn on_body(move value: str) -> DesktopMsg { .BodyChanged { value: move value } }
+priv fn on_todo_draft(move value: str) -> DesktopMsg { .TodoDraftChanged { value: move value } }
+priv fn pick_mode(mode: u64) -> DesktopMsg { .SetMode { mode } }
+
+// ------------------------------------------------------------------ update
+//
+// The web app and the desktop app share one `notes.json`. Every message therefore re-reads the
+// file, applies just its own change on top of the latest contents, and saves the result, so
+// interleaved edits from both apps are kept instead of the last writer wiping the other's data.
+
+priv fn desktop_on(mut s: Desktop, move msg: DesktopMsg, move cmds: ui.Cmds<DesktopMsg>) -> ui.Cmds<DesktopMsg> needs { std.sys.Fs } {
+    match msg {
+        .SetMode { mode } => {
+            if reload(mut s) {
+                s.mode = if mode == 1u64 { 1u64 } else { 0u64 }
+                reconcile_selection(mut s)
+            }
+        }
+        .NewNote => {
+            if reload(mut s) {
+                let note: buarlski.Note = buarlski.create_note(mut s.data, buarlski.NoteInput { title: "", body: "" })
+                let _ = persist(mut s)
+                load_selected(mut s, note.id)
+                s.mode = 0u64
+                cmds.focus(title_field_id())
+            }
+        }
+        .SelectNote { id } => {
+            if reload(mut s) {
+                if s.data.notes.find_index({ n => n.id == id }) is .Some(_) {
+                    load_selected(mut s, id)
+                } else {
+                    reconcile_selection(mut s)
+                }
+            }
+        }
+        .DeleteNote => {
+            if reload(mut s) {
+                if s.selected != 0u64 {
+                    let _ = buarlski.remove_note(mut s.data, s.selected)
+                    let _ = persist(mut s)
+                    load_selected(mut s, next_note_after_removal(s))
+                }
+            }
+        }
+        .TitleChanged { value } => {
+            s.title = value
+            if reload(mut s) {
+                match s.data.notes.find_index({ n => n.id == s.selected }) {
+                    .Some(i) => {
+                        s.data.notes[i].title = s.title.clone()
+                        let _ = persist(mut s)
+                    }
+                    .None => reconcile_selection(mut s),
+                }
+            }
+        }
+        .BodyChanged { value } => {
+            s.body = value
+            if reload(mut s) {
+                match s.data.notes.find_index({ n => n.id == s.selected }) {
+                    .Some(i) => {
+                        s.data.notes[i].body = s.body.clone()
+                        let _ = persist(mut s)
+                    }
+                    .None => reconcile_selection(mut s),
+                }
+            }
+        }
+        .Save => {
+            if reload(mut s) {
+                reconcile_selection(mut s)
+                let _ = persist(mut s)
+            }
+        }
+        .ToggleTheme => {
+            s.light = !s.light
+        }
+        .TodoDraftChanged { value } => {
+            s.todo_draft = value
+        }
+        .AddTodo => {
+            let text: str = s.todo_draft.trim()
+            if !text.is_empty() && reload(mut s) {
+                let _ = buarlski.create_todo(mut s.data, buarlski.TodoInput { text: text.clone(), done: false })
+                s.todo_draft = ""
+                let _ = persist(mut s)
+            }
+            cmds.focus(todo_input_id())
+        }
+        .FocusTodo => {
+            cmds.focus(todo_input_id())
+        }
+        .ToggleTodo { id, done } => {
+            if reload(mut s) {
+                match s.data.todos.find_index({ t => t.id == id }) {
+                    .Some(i) => {
+                        s.data.todos[i].done = done
+                        let _ = persist(mut s)
+                    }
+                    .None => {}
+                }
+                reconcile_selection(mut s)
+            }
+        }
+        .DeleteTodo { id } => {
+            if reload(mut s) {
+                if buarlski.remove_todo(mut s.data, id) { let _ = persist(mut s) }
+                reconcile_selection(mut s)
+            }
+        }
+        .ClearDone => {
+            if reload(mut s) {
+                if buarlski.clear_done_todos(mut s.data) > 0u64 { let _ = persist(mut s) }
+                reconcile_selection(mut s)
+            }
+        }
+    }
+    move cmds
+}
+
+// ------------------------------------------------------------------ drawing
+
+priv fn hex_val(c: u8) -> u8 {
+    if c >= '0' && c <= '9' { c - '0' }
+    else if c >= 'a' && c <= 'f' { c - 'a' + 10u8 }
+    else if c >= 'A' && c <= 'F' { c - 'A' + 10u8 }
+    else { 0u8 }
+}
+
+/// Turns the saved `#rgb` / `#rrggbb` accent into a color, falling back to buarlski coral.
+priv fn accent_color(hex: str) -> ui.Color {
+    if hex.len() == 7u64 && hex.byte(0u64) == '#' {
+        let r: u8 = (hex_val(hex.byte(1u64)) << 4u8) | hex_val(hex.byte(2u64))
+        let g: u8 = (hex_val(hex.byte(3u64)) << 4u8) | hex_val(hex.byte(4u64))
+        let b: u8 = (hex_val(hex.byte(5u64)) << 4u8) | hex_val(hex.byte(6u64))
+        return ui.Color.srgb(r, g, b, 1.0)
+    }
+    if hex.len() == 4u64 && hex.byte(0u64) == '#' {
+        let r: u8 = hex_val(hex.byte(1u64)) * 17u8
+        let g: u8 = hex_val(hex.byte(2u64)) * 17u8
+        let b: u8 = hex_val(hex.byte(3u64)) * 17u8
+        return ui.Color.srgb(r, g, b, 1.0)
+    }
+    ui.Color.srgb(0xe0u8, 0x7au8, 0x5fu8, 1.0)
+}
+
+/// Readable ink on top of the accent fill.
+priv fn accent_fg(c: ui.Color) -> ui.Color {
+    let lum: f32 = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+    if lum > 0.18 { ui.Color.from_rgb(0x1c1917u32, 1.0) } else { ui.Color.from_rgb(0xffffffffu32, 1.0) }
+}
+
+priv fn draw_primary(mut v: ui.View<DesktopMsg>, key: str, label: str, w: ui.Sizing, h: f32, t: ui.Theme, move msg: DesktopMsg, enabled: bool) {
+    let fg: ui.Color = accent_fg(t.accent)
+    let bg: ui.Color = if enabled { t.accent } else { t.border }
+    let ink: ui.Color = if enabled { fg } else { t.muted }
+    let hover: ui.Color = if enabled { ui.Color.mix_srgb(t.accent, fg, 0.14) } else { bg }
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(14.0, ui.FACE_SEMIBOLD, .Center),
+        bg: .Some(bg),
+        hover_bg: .Some(hover),
+        pressed_bg: .Some(hover),
+        color: .Some(ink),
+        radius: 8.0,
+    })
+    v.button_box(key, label, w, .Fixed { pt: h }, st, move msg)
+}
+
+priv fn draw_ghost(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Theme, move msg: DesktopMsg, enabled: bool) {
+    let ink: ui.Color = if enabled { t.muted } else { t.border }
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center),
+        color: .Some(ink),
+        hover_color: .Some(if enabled { t.text } else { t.border }),
+        bg: .Some(ui.Color.clear()),
+        hover_bg: .Some(if enabled { t.border.with_alpha(0.6) } else { ui.Color.clear() }),
+        radius: 6.0,
+        pad: ui.Insets.xy(10.0, 0.0),
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: 30.0 }, st, move msg)
+}
+
+/// A quiet button that turns red on hover (used for deleting notes and to-dos).
+priv fn draw_remove(mut v: ui.View<DesktopMsg>, key: str, label: str, t: ui.Theme, move msg: DesktopMsg) {
+    let red: ui.Color = ui.Color.srgb(0xe5u8, 0x48u8, 0x4du8, 1.0)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center),
+        color: .Some(t.muted),
+        hover_color: .Some(red),
+        bg: .Some(ui.Color.clear()),
+        hover_bg: .Some(red.with_alpha(0.14)),
+        radius: 6.0,
+        pad: ui.Insets.xy(10.0, 0.0),
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: 30.0 }, st, move msg)
+}
+
+priv fn draw_check(mut v: ui.View<DesktopMsg>, key: str, checked: bool, t: ui.Theme, move msg: DesktopMsg) {
+    let fg: ui.Color = accent_fg(t.accent)
+    let st = if checked {
+        v.style(ui.Style {
+            font: ui.Font.aligned(13.0, ui.FACE_BOLD, .Center),
+            color: .Some(fg),
+            bg: .Some(t.accent),
+            hover_bg: .Some(ui.Color.mix_srgb(t.accent, fg, 0.16)),
+            radius: 6.0,
+        })
+    } else {
+        v.style(ui.Style {
+            font: ui.Font.aligned(13.0, ui.FACE_BOLD, .Center),
+            color: .Some(t.accent),
+            bg: .Some(t.surface),
+            hover_bg: .Some(t.border.with_alpha(0.6)),
+            border_w: 1.5,
+            border: .Some(t.border.with_alpha(0.9)),
+            radius: 6.0,
+        })
+    }
+    let label: str = if checked { "✓" } else { "" }
+    v.button_box(key, label, .Fixed { pt: 22.0 }, .Fixed { pt: 22.0 }, st, move msg)
+    v.describe_switch(checked)
+}
+
+priv fn draw_progress(mut v: ui.View<DesktopMsg>, t: ui.Theme, fraction: f32, track_w: f32) {
+    let f: f32 = if fraction < 0.0 { 0.0 } else if fraction > 1.0 { 1.0 } else { fraction }
+    let pill = ui.Style { corners: .Capsule, bg: .Some(t.border.with_alpha(0.55)), clip_children: true }
+    let bar_st = v.style(pill)
+    let fill_st = v.style(ui.Style { corners: .Capsule, bg: .Some(t.accent) })
+    v.col("bar", ui.Box { h: .Fixed { pt: 6.0 }, w: .Fixed { pt: track_w }, style: bar_st }, |mut v| {
+        if f > 0.0 {
+            v.rect("fill", ui.Box { w: .Fixed { pt: (track_w - 12.0) * f }, h: .Fill, style: fill_st })
+        }
+    })
+}
+
+priv fn draw_notes_list(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
+    if s.data.notes.len() == 0u64 {
+        let hint_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(t.muted) })
+        v.text("no-notes", "No notes yet. Create one to start writing.", hint_st)
+    }
+    for note in s.data.notes {
+        let selected: bool = note.id == s.selected
+        let label: str = desktop_title(note)
+        let row_st = if selected {
+            v.style(ui.Style {
+                radius: 8.0,
+                pad: ui.Insets.xy(10.0, 0.0),
+                font: ui.Font.aligned(14.0, ui.FACE_SEMIBOLD, .Left),
+                color: .Some(t.text),
+                bg: .Some(t.accent.with_alpha(0.20)),
+                hover_bg: .Some(t.accent.with_alpha(0.26)),
+            })
+        } else {
+            v.style(ui.Style {
+                radius: 8.0,
+                pad: ui.Insets.xy(10.0, 0.0),
+                font: ui.Font.aligned(14.0, ui.FACE_MEDIUM, .Left),
+                color: .Some(t.muted),
+                bg: .Some(ui.Color.clear()),
+                hover_bg: .Some(t.border.with_alpha(0.55)),
+                hover_color: .Some(t.text),
+            })
+        }
+        v.button_box("note-${note.id}", label, .Fill, .Fixed { pt: 36.0 }, row_st, move DesktopMsg.SelectNote { id: note.id })
+    }
+}
+
+priv fn draw_todos_sidebar(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
+    if s.data.todos.len() == 0u64 {
+        let hint_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(t.muted) })
+        v.text("no-todos", "No to-dos yet. Add one to get started.", hint_st)
+    }
+    let text_st = v.style(ui.Style {
+        font: ui.Font.aligned(14.0, ui.FACE_MEDIUM, .Left),
+        color: .Some(t.text),
+        bg: .Some(ui.Color.clear()),
+        hover_bg: .Some(t.border.with_alpha(0.45)),
+        radius: 6.0,
+        pad: ui.Insets.xy(8.0, 0.0),
+    })
+    let done_st = v.style(ui.Style {
+        font: ui.Font.aligned(14.0, ui.FACE_MEDIUM, .Left),
+        color: .Some(t.muted),
+        bg: .Some(ui.Color.clear()),
+        hover_bg: .Some(t.border.with_alpha(0.45)),
+        radius: 6.0,
+        pad: ui.Insets.xy(8.0, 0.0),
+    })
+    for todo in s.data.todos {
+        v.row("side-todo-${todo.id}", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, gap: 8.0 }, |mut v| {
+            draw_check(mut v, "check", todo.done, t, move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
+            if todo.done {
+                v.button_box("text", todo.text, .Fill, .Fixed { pt: 30.0 }, done_st, move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
+            } else {
+                v.button_box("text", todo.text, .Fill, .Fixed { pt: 30.0 }, text_st, move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
+            }
+        })
+    }
+}
+
+priv fn draw_todo_row(todo: buarlski.Todo, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
+    let card_st = v.style(ui.Style {
+        radius: 10.0,
+        bg: .Some(t.surface),
+        border_w: 1.0,
+        border: .Some(t.border),
+        pad: ui.Insets.xy(12.0, 0.0),
+    })
+    let text_st = v.style(ui.Style {
+        font: ui.Font.aligned(15.0, ui.FACE_MEDIUM, .Left),
+        color: .Some(if todo.done { t.muted } else { t.text }),
+    })
+    v.row("row-${todo.id}", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center, gap: 10.0, style: card_st }, |mut v| {
+        draw_check(mut v, "check", todo.done, t, move DesktopMsg.ToggleTodo { id: todo.id, done: !todo.done })
+        v.text_box("text", todo.text, .Fill, .Hug, text_st)
+        draw_remove(mut v, "delete", "Delete", t, move DesktopMsg.DeleteTodo { id: todo.id })
+    })
+}
+
+priv fn draw_todos_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme, tk: ui.tokens.Theme) {
+    let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, ui.FACE_BOLD), color: .Some(t.text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_REGULAR), color: .Some(t.muted) })
+    let input_st = v.style(ui.Style {
+        pad: ui.Insets.xy(10.0, 6.0),
+        radius: 8.0,
+        bg: .Some(t.surface),
+        color: .Some(t.text),
+        border_w: 1.0,
+        border: .Some(t.border),
+    })
+    let left: u64 = 0u64
+    let done: u64 = 0u64
+    for todo in s.data.todos {
+        if todo.done { done += 1u64 } else { left += 1u64 }
+    }
+    let total: u64 = left + done
+    let fraction: f32 = if total == 0u64 { 0.0 } else { done.to_f32() / total.to_f32() }
+    let vw: f32 = v.vp().w
+    let track_w: f32 = if vw > 420.0 { vw - 320.0 } else { 160.0 }
+
+    v.row("head", ui.Box { h: .Hug, gap: 12.0, align: .Center }, |mut v| {
+        v.text("title", "To-dos", heading_st)
+        let summary: str = if total == 0u64 {
+            "Nothing on your list yet."
+        } else if left == 0u64 {
+            "All done — ${done} completed."
+        } else {
+            "${left} left · ${done} done"
+        }
+        v.text("summary", summary, sub_st)
+        v.space()
+        draw_ghost(mut v, "clear-done", "Clear completed", t, move DesktopMsg.ClearDone, done > 0u64)
+    })
+    v.row("add", ui.Box { h: .Hug, gap: 8.0, align: .Center }, |mut v| {
+        v.field("todo-input", "Add a to-do and press Enter", s.todo_draft, ui.FieldSpec { h: .Fixed { pt: 40.0 }, style: input_st }, on_todo_draft)
+        draw_primary(mut v, "add-todo", "Add", .Hug, 40.0, t, move DesktopMsg.AddTodo, !s.todo_draft.trim().is_empty())
+    })
+    draw_progress(mut v, t, fraction, track_w)
+    v.scroll("todos", ui.Box { h: .Fill, gap: 6.0 }, |mut v| {
+        if total == 0u64 {
+            v.text("empty", "Nothing here yet. Type above and press Enter to add your first to-do.", sub_st)
+        } else {
+            for todo in s.data.todos { if !todo.done { draw_todo_row(todo, mut v, t) } }
+            for todo in s.data.todos { if todo.done { draw_todo_row(todo, mut v, t) } }
+        }
+    })
+}
+
+priv fn draw_notes_main(s: Desktop, mut v: ui.View<DesktopMsg>, t: ui.Theme) {
+    let heading_st = v.style(ui.Style { font: ui.Font.sized(28.0, ui.FACE_BOLD), color: .Some(t.text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_REGULAR), color: .Some(t.muted) })
+    let label_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(t.muted) })
+    let input_st = v.style(ui.Style {
+        pad: ui.Insets.xy(10.0, 6.0),
+        radius: 8.0,
+        bg: .Some(t.surface),
+        color: .Some(t.text),
+        border_w: 1.0,
+        border: .Some(t.border),
+    })
+    match s.data.notes.find_index({ n => n.id == s.selected }) {
+        .Some(_) => {
+            v.row("head", ui.Box { h: .Hug, gap: 12.0, align: .Center }, |mut v| {
+                v.text("title", "Edit note", heading_st)
+                v.space()
+                draw_remove(mut v, "delete-note", "Delete note", t, move DesktopMsg.DeleteNote)
+            })
+            v.text("title-label", "Title", label_st)
+            v.field("note-title", "Untitled", s.title, ui.FieldSpec {
+                h: .Fixed { pt: 44.0 },
+                font: .Some(ui.Font.aligned(20.0, ui.FACE_SEMIBOLD, .Left)),
+                style: input_st,
+            }, on_title)
+            v.text("body-label", "Body", label_st)
+            v.field("note-body", "Start writing…", s.body, ui.FieldSpec {
+                h: .Fixed { pt: 44.0 },
+                style: input_st,
+            }, on_body)
+            v.text_box("hint", "Changes save automatically to the same notes.json as the web app. This native build edits one line at a time; use the web app for long-form notes. To-dos live under “To-dos” in the sidebar.", .Fill, .Hug, sub_st)
+        }
+        .None => {
+            v.col("empty", ui.Box { h: .Fill, gap: 12.0, align: .Center, justify: .Center }, |mut v| {
+                v.text("big", "A quieter place for your thoughts.", heading_st)
+                v.text("sub", "Simple notes that stay on your computer.", sub_st)
+                draw_primary(mut v, "first-note", "Create your first note", .Hug, 42.0, t, move DesktopMsg.NewNote, true)
+            })
+        }
+    }
+}
+
+priv fn desktop_draw(s: Desktop, mut v: ui.View<DesktopMsg>) {
+    let t: ui.Theme = if s.light { ui.Theme.light() } else { ui.Theme.dark() }
+    let tk: ui.tokens.Theme = if s.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }
+    let accent: ui.Color = accent_color(s.data.config.accent)
+    let t = ui.Theme {
+        bg: t.bg, surface: t.surface, border: t.border, text: t.text, muted: t.muted, subtle: t.subtle, accent: accent,
+    }
+    let root_st = v.style(ui.Style { bg: .Some(t.bg) })
+    let side_st = v.style(ui.Style { bg: .Some(t.surface), border_w: 1.0, border: .Some(t.border) })
+    let brand_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_BOLD), color: .Some(t.text) })
+    let foot_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(t.muted) })
+
+    v.key(ui.KeyIn.Char { ch: 110u32 }, ui.Mods { cmd: true, ctrl: true }, DesktopMsg.NewNote)
+    v.key(ui.KeyIn.Char { ch: 110u32 }, ui.Mods { cmd: true }, DesktopMsg.NewNote)
+    v.key(ui.KeyIn.Char { ch: 110u32 }, ui.Mods { ctrl: true }, DesktopMsg.NewNote)
+    v.key(ui.KeyIn.Char { ch: 115u32 }, ui.Mods { cmd: true, ctrl: true }, DesktopMsg.Save)
+    v.key(ui.KeyIn.Char { ch: 115u32 }, ui.Mods { cmd: true }, DesktopMsg.Save)
+    v.key(ui.KeyIn.Char { ch: 115u32 }, ui.Mods { ctrl: true }, DesktopMsg.Save)
+    if s.mode == 1u64 {
+        v.key(ui.KeyIn.Enter, ui.Mods {}, DesktopMsg.AddTodo)
+    }
+
+    v.col("root", ui.Box { h: .Fill, gap: 0.0, style: root_st }, |mut v| {
+        v.row("layout", ui.Box.fill(), |mut v| {
+            v.col("sidebar", ui.Box { w: .Fixed { pt: 264.0 }, h: .Fill, gap: 12.0, style: side_st, pad: ui.Insets.all(16.0) }, |mut v| {
+                v.text("brand", "buarlski", brand_st)
+                ui.kit.segments(mut v, "mode", ["Notes", "To-dos"], s.mode, 232.0, tk, pick_mode)
+                if s.mode == 0u64 {
+                    draw_primary(mut v, "new-note", "New note", .Fill, 38.0, t, move DesktopMsg.NewNote, true)
+                } else {
+                    draw_primary(mut v, "focus-todo", "Add to-do", .Fill, 38.0, t, move DesktopMsg.FocusTodo, true)
+                }
+                v.scroll("list", ui.Box { h: .Fill, gap: 3.0 }, |mut v| {
+                    if s.mode == 0u64 { draw_notes_list(s, mut v, t) } else { draw_todos_sidebar(s, mut v, t) }
+                })
+                v.row("foot", ui.Box { h: .Hug, gap: 8.0, align: .Center }, |mut v| {
+                    v.text("status", s.status, foot_st)
+                    v.space()
+                    let theme_label: str = if s.light { "Dark mode" } else { "Light mode" }
+                    draw_ghost(mut v, "theme", theme_label, t, move DesktopMsg.ToggleTheme, true)
+                })
+            })
+            v.col("main", ui.Box { h: .Fill, gap: 14.0, style: root_st, pad: ui.Insets.all(28.0) }, |mut v| {
+                if s.mode == 1u64 { draw_todos_main(s, mut v, t, tk) } else { draw_notes_main(s, mut v, t) }
+            })
+        })
+    })
+}
+
+// ------------------------------------------------------------------ entry
+
+/// Builds the starting state for a freshly loaded database: theme from config, first note selected,
+/// and the list with content opened first (notes win when both have items).
+priv fn desktop_state(move loaded: buarlski.Data, move path: str) -> Desktop {
+    let light: bool = loaded.config.theme != "dark"
+    let first: u64 = if loaded.notes.len() > 0u64 { loaded.notes[0].id } else { 0u64 }
+    let start_mode: u64 = if loaded.notes.len() == 0u64 && loaded.todos.len() > 0u64 { 1u64 } else { 0u64 }
+    let state = Desktop { data: loaded, path: path, mode: start_mode, light: light }
+    if first != 0u64 { load_selected(mut state, first) }
+    state
+}
+
+priv fn desktop_start() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, ui.WindowHost } {
+    let dir: str = match buarlski.data_dir() {
+        .Some(value) => value,
+        .None => {
+            std.sys.Stdio.eprintln("buarlski-desktop: set HOME, XDG_DATA_HOME, or BUARLSKI_DATA to choose where notes are stored")
+            return 1u8
+        }
+    }
+    let path: str = std.path.join(dir, "notes.json")
+    let loaded: buarlski.Data = try {
+        buarlski.load_data(path)?
+    } catch {
+        buarlski.StoreError.Unreadable | buarlski.StoreError.Unwritable => {
+            std.sys.Stdio.eprintln("buarlski-desktop: could not read $path — fix or move that file, then try again")
+            return 1u8
+        }
+    }
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+    } catch {
+        _ => {
+            std.sys.Stdio.eprintln("buarlski-desktop: could not create the data directory $dir")
+            return 1u8
+        }
+    }
+    let state = desktop_state(move loaded, move path)
+    ui.run("buarlski", 1040.0, 700.0, move state, desktop_draw, desktop_on)
+}
+
+/// Opens the native buarlski window against the same `notes.json` the web app uses.
+/// Pass `--selftest` to run the headless UI self-test instead (exit code 0 = all checks passed).
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost } {
+        let args: Vec<str> = std.os.args()
+        if args.len() > 0u64 && args[0] == "--selftest" {
+            selftest_run()
+        } else {
+            desktop_start()
+        }
+    }
+}

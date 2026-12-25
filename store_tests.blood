@@ -73,6 +73,60 @@ test "older config files pick up defaults for newer settings" {
     assert legacy.spacing == "normal" && legacy.width == "medium"
 }
 
+test "todos are created, edited in place, cleared and removed" {
+    let data: Data = Data {}
+    let first: Todo = create_todo(mut data, TodoInput { text: "buy milk", done: false })
+    let second: Todo = create_todo(mut data, TodoInput { text: "walk dog", done: true })
+    let third: Todo = create_todo(mut data, TodoInput { text: "write tests", done: false })
+    assert first.id == 1u64 && second.id == 2u64 && third.id == 3u64
+    assert data.notes.len() == 0 && data.todos.len() == 3
+    assert data.todos[0] == third && data.todos[2] == first
+    let edited: Todo = edit_todo(mut data, first.id, TodoInput { text: "buy oat milk", done: true }) ?? Todo { id: 0 }
+    assert edited.id == first.id && edited.text == "buy oat milk" && edited.done
+    assert data.todos.len() == 3 && data.todos[2] == edited && data.todos[0] == third
+    assert edit_todo(mut data, 99u64, TodoInput {}) is .None
+    let removed: u64 = clear_done_todos(mut data)
+    assert removed == 2u64
+    assert data.todos.len() == 1 && data.todos[0] == third
+    assert remove_todo(mut data, third.id)
+    assert !remove_todo(mut data, third.id)
+    assert data.todos.len() == 0
+    assert data.next_id == 4u64
+}
+
+test "note and todo ids share one sequence" {
+    let data: Data = Data {}
+    let note: Note = create_note(mut data, NoteInput { title: "note" })
+    let todo: Todo = create_todo(mut data, TodoInput { text: "task" })
+    let note2: Note = create_note(mut data, NoteInput { title: "note 2" })
+    assert note.id == 1u64 && todo.id == 2u64 && note2.id == 3u64
+}
+
+test "older data files without todos still load" {
+    let legacy: Data = std.json.decode<Data>(r##"{"next_id":9,"notes":[{"id":1,"title":"LOUIS STINKT","body":""}],"config":{"theme":"dark","accent":"#e07a5f","custom_css":""}}"##)?
+    assert legacy.next_id == 9u64 && legacy.notes.len() == 1 && legacy.notes[0].title == "LOUIS STINKT"
+    assert legacy.todos.len() == 0
+    assert legacy.config.font == "libron" && legacy.config.note_size == 17u64
+    let snapshot: Snapshot = std.json.decode<Snapshot>(r##"{"notes":[],"config":{"theme":"dark","accent":"#e07a5f"}}"##)?
+    assert snapshot.todos.len() == 0 && snapshot.notes.len() == 0
+    let encoded: str = std.json.encode(Data { next_id: 9, notes: legacy.notes.clone(), config: legacy.config.clone() })
+    assert encoded.contains("\"todos\"")
+}
+
+test "todos round-trip through disk next to notes" {
+    provide { std.sys.MemFs } {
+        let data: Data = Data {}
+        let _ = create_note(mut data, NoteInput { title: "note", body: "body" })
+        let first: Todo = create_todo(mut data, TodoInput { text: "one", done: false })
+        let second: Todo = create_todo(mut data, TodoInput { text: "two", done: true })
+        save_data("/notes.json", data)?
+        let loaded: Data = load_data("/notes.json")?
+        assert loaded == data
+        assert loaded.todos.len() == 2 && loaded.todos[0] == second && loaded.todos[1] == first
+        assert loaded.notes.len() == 1
+    }
+}
+
 test "a corrupt file is reported instead of overwritten" {
     provide { std.sys.MemFs } {
         std.sys.write_text("/bad.json", "{ not json")?

@@ -11,6 +11,23 @@ priv enum MutateOutcome {
     Failed,
 }
 
+priv enum TodoOutcome {
+    Saved(Todo),
+    Missing,
+    Failed,
+}
+
+@derive(Copy)
+priv enum ClearOutcome {
+    Cleared(u64),
+    Failed,
+}
+
+@derive(std.Json, Copy)
+priv struct ClearedBody {
+    cleared: u64,
+}
+
 @derive(Copy)
 priv enum RemoveOutcome {
     Removed,
@@ -60,7 +77,7 @@ priv fn parse_port(raw: str) -> Option<u16> {
 }
 
 /// `BUARLSKI_DATA`, else `$XDG_DATA_HOME/buarlski`, else `~/.local/share/buarlski`.
-priv fn data_dir() -> Option<str> needs { std.sys.Env } {
+pub fn data_dir() -> Option<str> needs { std.sys.Env } {
     match std.sys.Env.var_non_empty("BUARLSKI_DATA") {
         .Some(value) => .Some(value),
         .None => match std.sys.Env.var_non_empty("XDG_DATA_HOME") {
@@ -103,6 +120,16 @@ priv fn font_response(encoded: str) -> http.Response {
     }
 }
 
+/// Reads the latest `notes.json`. The web and desktop apps share this file, so every request works
+/// from what is on disk instead of a stale in-memory copy (the shared state is only a fast fallback).
+priv fn fresh_copy(store_path: str) -> Option<Data> needs { std.sys.Fs } {
+    try {
+        .Some(load_data(store_path)?)
+    } catch {
+        StoreError.Unreadable | StoreError.Unwritable => .None,
+    }
+}
+
 /// The HTTP application: static UI assets plus the small JSON API.
 priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str): http.App needs { std.sys.Fs } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
@@ -118,6 +145,10 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
         b.add(http.Method.Get, "/fonts/libron-bold.woff2", 9u32)?
         b.add(http.Method.Get, "/fonts/libron-italic.woff2", 10u32)?
         b.add(http.Method.Get, "/fonts/libron-bold-italic.woff2", 11u32)?
+        b.add(http.Method.Post, "/api/todos", 12u32)?
+        b.add(http.Method.Put, "/api/todos/{id}", 13u32)?
+        b.add(http.Method.Delete, "/api/todos/{id}", 14u32)?
+        b.add(http.Method.Post, "/api/todos/clear", 15u32)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -134,7 +165,8 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
             11u32 => font_response(LIBRON_BOLD_ITALIC_WOFF2_B64),
             3u32 => {
                 let snapshot: Snapshot = std.sync.Shared.with_mutex<Data, Snapshot>(state, |mut data: Data| -> Snapshot {
-                    Snapshot { notes: data.notes.clone(), config: data.config.clone() }
+                    if fresh_copy(store_path) is .Some(fresh) { data = fresh }
+                    Snapshot { notes: data.notes.clone(), todos: data.todos.clone(), config: data.config.clone() }
                 })
                 json_nocache(200u16, snapshot)
             },
@@ -145,7 +177,7 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
                     http.Answered { answer } => return answer.with_header("Cache-Control", "no-store"),
                 };
                 let outcome: MutateOutcome = std.sync.Shared.with_mutex<Data, MutateOutcome>(state, |mut data: Data| -> MutateOutcome {
-                    let next: Data = data.clone()
+                    let next: Data = match fresh_copy(store_path) { .Some(value) => value, .None => return MutateOutcome.Failed }
                     let payload: NoteInput = NoteInput { title: input.title.clone(), body: input.body.clone() }
                     let note: Note = create_note(mut next, payload)
                     let saved: bool = try {
@@ -174,7 +206,7 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
                     http.Answered { answer } => return answer.with_header("Cache-Control", "no-store"),
                 };
                 let outcome: MutateOutcome = std.sync.Shared.with_mutex<Data, MutateOutcome>(state, |mut data: Data| -> MutateOutcome {
-                    let next: Data = data.clone()
+                    let next: Data = match fresh_copy(store_path) { .Some(value) => value, .None => return MutateOutcome.Failed }
                     let payload: NoteInput = NoteInput { title: input.title.clone(), body: input.body.clone() }
                     let edited: Option<Note> = edit_note(mut next, id, payload)
                     let note: Note = match edited {
@@ -203,7 +235,7 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
                     .None => return error_response(404u16, "Note not found"),
                 };
                 let outcome: RemoveOutcome = std.sync.Shared.with_mutex<Data, RemoveOutcome>(state, |mut data: Data| -> RemoveOutcome {
-                    let next: Data = data.clone()
+                    let next: Data = match fresh_copy(store_path) { .Some(value) => value, .None => return RemoveOutcome.Failed }
                     if !remove_note(mut next, id) { return RemoveOutcome.Missing }
                     let saved: bool = try {
                         save_data(store_path, next)?
@@ -221,6 +253,111 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
                     RemoveOutcome.Failed => error_response(500u16, "Could not delete the note from disk"),
                 }
             },
+            12u32 => {
+                let input: TodoInput = try {
+                    req.json<TodoInput>()?
+                } catch {
+                    http.Answered { answer } => return answer.with_header("Cache-Control", "no-store"),
+                };
+                if input.text.trim().is_empty() { return error_response(422u16, "To-do text is required") }
+                let outcome: TodoOutcome = std.sync.Shared.with_mutex<Data, TodoOutcome>(state, |mut data: Data| -> TodoOutcome {
+                    let next: Data = match fresh_copy(store_path) { .Some(value) => value, .None => return TodoOutcome.Failed }
+                    let payload: TodoInput = TodoInput { text: input.text.clone(), done: input.done }
+                    let todo: Todo = create_todo(mut next, payload)
+                    let saved: bool = try {
+                        save_data(store_path, next)?
+                        true
+                    } catch {
+                        StoreError.Unreadable | StoreError.Unwritable => false,
+                    }
+                    if !saved { return TodoOutcome.Failed }
+                    data = next
+                    TodoOutcome.Saved(todo)
+                })
+                match outcome {
+                    TodoOutcome.Saved(todo) => json_nocache(201u16, todo),
+                    _ => error_response(500u16, "Could not save the to-do to disk"),
+                }
+            },
+            13u32 => {
+                let id: u64 = match parse_id(req.param(0u64)) {
+                    .Some(value) => value,
+                    .None => return error_response(404u16, "To-do not found"),
+                };
+                let input: TodoInput = try {
+                    req.json<TodoInput>()?
+                } catch {
+                    http.Answered { answer } => return answer.with_header("Cache-Control", "no-store"),
+                };
+                if input.text.trim().is_empty() { return error_response(422u16, "To-do text is required") }
+                let outcome: TodoOutcome = std.sync.Shared.with_mutex<Data, TodoOutcome>(state, |mut data: Data| -> TodoOutcome {
+                    let next: Data = match fresh_copy(store_path) { .Some(value) => value, .None => return TodoOutcome.Failed }
+                    let payload: TodoInput = TodoInput { text: input.text.clone(), done: input.done }
+                    let edited: Option<Todo> = edit_todo(mut next, id, payload)
+                    let todo: Todo = match edited {
+                        .Some(value) => value,
+                        .None => return TodoOutcome.Missing,
+                    }
+                    let saved: bool = try {
+                        save_data(store_path, next)?
+                        true
+                    } catch {
+                        StoreError.Unreadable | StoreError.Unwritable => false,
+                    }
+                    if !saved { return TodoOutcome.Failed }
+                    data = next
+                    TodoOutcome.Saved(todo)
+                })
+                match outcome {
+                    TodoOutcome.Saved(todo) => json_nocache(200u16, todo),
+                    TodoOutcome.Missing => error_response(404u16, "To-do not found"),
+                    TodoOutcome.Failed => error_response(500u16, "Could not save the to-do to disk"),
+                }
+            },
+            14u32 => {
+                let id: u64 = match parse_id(req.param(0u64)) {
+                    .Some(value) => value,
+                    .None => return error_response(404u16, "To-do not found"),
+                };
+                let outcome: RemoveOutcome = std.sync.Shared.with_mutex<Data, RemoveOutcome>(state, |mut data: Data| -> RemoveOutcome {
+                    let next: Data = match fresh_copy(store_path) { .Some(value) => value, .None => return RemoveOutcome.Failed }
+                    if !remove_todo(mut next, id) { return RemoveOutcome.Missing }
+                    let saved: bool = try {
+                        save_data(store_path, next)?
+                        true
+                    } catch {
+                        StoreError.Unreadable | StoreError.Unwritable => false,
+                    }
+                    if !saved { return RemoveOutcome.Failed }
+                    data = next
+                    RemoveOutcome.Removed
+                })
+                match outcome {
+                    RemoveOutcome.Removed => http.Response.no_content().with_header("Cache-Control", "no-store"),
+                    RemoveOutcome.Missing => error_response(404u16, "To-do not found"),
+                    RemoveOutcome.Failed => error_response(500u16, "Could not delete the to-do from disk"),
+                }
+            },
+            15u32 => {
+                let outcome: ClearOutcome = std.sync.Shared.with_mutex<Data, ClearOutcome>(state, |mut data: Data| -> ClearOutcome {
+                    let next: Data = match fresh_copy(store_path) { .Some(value) => value, .None => return ClearOutcome.Failed }
+                    let cleared: u64 = clear_done_todos(mut next)
+                    if cleared == 0u64 { return ClearOutcome.Cleared(0u64) }
+                    let saved: bool = try {
+                        save_data(store_path, next)?
+                        true
+                    } catch {
+                        StoreError.Unreadable | StoreError.Unwritable => false,
+                    }
+                    if !saved { return ClearOutcome.Failed }
+                    data = next
+                    ClearOutcome.Cleared(cleared)
+                })
+                match outcome {
+                    ClearOutcome.Cleared(count) => json_nocache(200u16, ClearedBody { cleared: count }),
+                    ClearOutcome.Failed => error_response(500u16, "Could not clear the completed to-dos"),
+                }
+            },
             7u32 => {
                 let input: Config = try {
                     req.json<Config>()?
@@ -228,7 +365,7 @@ priv layer AppLive(state: std.sync.Shared<std.sync.Mutex<Data>>, store_path: str
                     http.Answered { answer } => return answer.with_header("Cache-Control", "no-store"),
                 };
                 let outcome: ConfigOutcome = std.sync.Shared.with_mutex<Data, ConfigOutcome>(state, |mut data: Data| -> ConfigOutcome {
-                    let next: Data = data.clone()
+                    let next: Data = match fresh_copy(store_path) { .Some(value) => value, .None => return ConfigOutcome.Failed }
                     let payload: Config = Config {
                         theme: input.theme.clone(),
                         accent: input.accent.clone(),

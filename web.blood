@@ -22,6 +22,17 @@ const INDEX_HTML: str = r##"<!doctype html>
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
       </button>
     </div>
+    <div class="mode-tabs" role="tablist" aria-label="Notes or to-dos">
+      <button type="button" class="mode-tab" id="mode-notes" role="tab" aria-selected="true" data-mode="notes">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/></svg>
+        <span>Notes</span>
+      </button>
+      <button type="button" class="mode-tab" id="mode-todos" role="tab" aria-selected="false" data-mode="todos">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m4 7 2 2 3.5-3.5M4 17l2 2 3.5-3.5M13 7h7M13 17h7"/></svg>
+        <span>To-dos</span>
+        <span class="mode-count" id="todo-count">0</span>
+      </button>
+    </div>
     <label class="search">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
       <input id="search" type="search" placeholder="Search notes" autocomplete="off" spellcheck="false" aria-label="Search notes">
@@ -29,10 +40,10 @@ const INDEX_HTML: str = r##"<!doctype html>
     </label>
     <button type="button" class="new-btn" id="new-btn">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-      <span>New note</span>
+      <span id="new-btn-label">New note</span>
       <kbd data-mod="N">Ctrl N</kbd>
     </button>
-    <div class="list-head"><span>Notes</span><span id="note-count" class="count">0</span></div>
+    <div class="list-head"><span id="list-label">Notes</span><span id="note-count" class="count">0</span></div>
     <nav class="notes" id="notes" aria-label="Notes"></nav>
     <div class="side-foot">
       <span class="local"><i></i>Stored on this PC</span>
@@ -87,6 +98,25 @@ const INDEX_HTML: str = r##"<!doctype html>
           <input id="title" class="title" type="text" placeholder="Untitled" autocomplete="off" spellcheck="false" maxlength="200" aria-label="Note title">
           <textarea id="body" class="body" placeholder="Start writing…" spellcheck="true" aria-label="Note body"></textarea>
         </div>
+      </div>
+    </section>
+
+    <section class="todos-view" id="todos-view" hidden aria-label="To-dos">
+      <div class="todos-inner">
+        <header class="todos-head">
+          <div>
+            <h1>To-dos</h1>
+            <p class="todos-sub" id="todo-summary">Nothing on your list yet.</p>
+          </div>
+          <button type="button" class="btn ghost todo-clear" id="todo-clear" disabled>Clear completed</button>
+        </header>
+        <form class="todo-form" id="todo-form" autocomplete="off">
+          <input id="todo-input" class="todo-input" type="text" placeholder="Add a to-do and press Enter" maxlength="500" aria-label="New to-do" spellcheck="false">
+          <button type="submit" class="btn primary" id="todo-add">Add</button>
+        </form>
+        <div class="todo-progress" role="progressbar" aria-label="Completed to-dos" aria-valuemin="0" aria-valuemax="100" id="todo-progress"><i id="todo-progress-bar"></i></div>
+        <ul class="todo-list" id="todo-list" aria-label="To-dos"></ul>
+        <p class="todo-empty" id="todo-empty" hidden></p>
       </div>
     </section>
   </main>
@@ -453,6 +483,90 @@ kbd {
 }
 .body::placeholder { color: var(--faint); opacity: 0.75; }
 
+.mode-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  padding: 3px; border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+}
+.mode-tab {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; padding: 0 6px;
+  border: 0; border-radius: 7px;
+  background: transparent; color: var(--muted);
+  font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.mode-tab:hover { color: var(--text); }
+.mode-tab[aria-selected="true"] { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px var(--shadow); }
+.mode-tab svg { flex: none; opacity: 0.8; }
+.mode-count { font-size: 10.5px; font-weight: 650; line-height: 1; padding: 3px 5px; border-radius: 99px; background: var(--hover); color: var(--muted); }
+
+.todo-check-mark {
+  width: 16px; height: 16px; flex: none;
+  border-radius: 5px; border: 1.5px solid color-mix(in srgb, var(--text) 30%, transparent);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: transparent;
+}
+.todo-check-mark svg { width: 11px; height: 11px; }
+.note-item.todo.done .todo-check-mark { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.note-item.todo.done .note-title { text-decoration: line-through; color: var(--muted); }
+.side-todo { display: flex; align-items: center; gap: 8px; width: 100%; }
+
+.todos-view { flex: 1; min-height: 0; overflow-y: auto; }
+.todos-inner { width: 100%; max-width: var(--doc-width); margin: 0 auto; padding: 34px 52px 120px; }
+.todos-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.todos-head h1 { margin: 0 0 4px; font-size: clamp(26px, 3.2vw, 34px); font-weight: 750; line-height: 1.15; letter-spacing: -0.03em; }
+.todos-sub { margin: 0; color: var(--muted); font-size: 13.5px; }
+.todo-clear { flex: none; }
+.todo-form { display: flex; gap: 8px; margin-bottom: 16px; }
+.todo-input {
+  flex: 1; min-width: 0; height: 42px; padding: 0 14px;
+  border-radius: 11px; border: 1px solid var(--border);
+  background: var(--bg-soft); color: var(--text);
+  font-size: 14.5px; outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.todo-input::placeholder { color: var(--faint); }
+.todo-input:focus { border-color: var(--accent); background: var(--bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.todo-form .btn { height: 42px; border-radius: 11px; }
+.todo-progress { height: 5px; border-radius: 99px; background: var(--hover); overflow: hidden; margin-bottom: 18px; }
+.todo-progress i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width 0.2s ease; }
+.todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.todo-row {
+  display: flex; align-items: center; gap: 11px;
+  padding: 10px 9px 10px 13px;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg-soft);
+  transition: border-color 0.15s, opacity 0.15s;
+}
+.todo-row:hover { border-color: color-mix(in srgb, var(--text) 20%, var(--border)); }
+.todo-row.busy { opacity: 0.6; }
+.todo-check {
+  appearance: none; -webkit-appearance: none;
+  width: 19px; height: 19px; flex: none; margin: 0;
+  border-radius: 6px; border: 1.5px solid color-mix(in srgb, var(--text) 32%, transparent);
+  background: transparent; cursor: pointer;
+  display: inline-grid; place-content: center;
+  transition: background 0.15s, border-color 0.15s;
+}
+.todo-check:hover { border-color: var(--accent); }
+.todo-check:checked { background: var(--accent); border-color: var(--accent); }
+.todo-check:checked::after {
+  content: ""; width: 10px; height: 5px;
+  border-left: 2px solid var(--accent-fg); border-bottom: 2px solid var(--accent-fg);
+  transform: translateY(-1px) rotate(-45deg);
+}
+.todo-text { flex: 1; min-width: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; cursor: pointer; }
+.todo-row.done .todo-text { color: var(--muted); text-decoration: line-through; }
+.todo-del {
+  width: 30px; height: 30px; flex: none;
+  border: 0; border-radius: 8px; background: transparent; color: var(--faint);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.todo-del:hover { background: color-mix(in srgb, #e5484d 15%, transparent); color: #e5484d; }
+.todo-empty { margin: 0; padding: 28px 6px; color: var(--faint); font-size: 13.5px; text-align: center; }
+
 .empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 36px 24px; overflow-y: auto; }
 .empty-inner { max-width: 470px; text-align: center; animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
@@ -615,6 +729,8 @@ kbd {
   .menu-btn { display: inline-flex; }
   .topbar { padding: 0 12px; }
   .doc-inner { padding: 18px 22px 100px; }
+  .todos-inner { padding: 18px 18px 100px; }
+  .todos-head { flex-wrap: wrap; align-items: flex-start; }
   .title { font-size: 32px; }
   .empty { padding: 28px 20px; }
   .hints { display: none; }
@@ -673,6 +789,20 @@ const APP_JS: str = r##"(() => {
     app: $('app'),
     notes: $('notes'),
     noteCount: $('note-count'),
+    listLabel: $('list-label'),
+    modeNotes: $('mode-notes'),
+    modeTodos: $('mode-todos'),
+    todoCount: $('todo-count'),
+    newBtnLabel: $('new-btn-label'),
+    todosView: $('todos-view'),
+    todoForm: $('todo-form'),
+    todoInput: $('todo-input'),
+    todoList: $('todo-list'),
+    todoEmpty: $('todo-empty'),
+    todoSummary: $('todo-summary'),
+    todoProgress: $('todo-progress'),
+    todoProgressBar: $('todo-progress-bar'),
+    todoClear: $('todo-clear'),
     search: $('search'),
     newBtn: $('new-btn'),
     emptyNewBtn: $('empty-new-btn'),
@@ -715,9 +845,12 @@ const APP_JS: str = r##"(() => {
 
   const state = {
     notes: [],
+    todos: [],
+    mode: 'notes',
     config: { ...DEFAULT_CONFIG },
     activeId: null,
     query: '',
+    todoBusy: new Set(),
     drafts: new Map(),
     saving: new Map(),
     failed: new Set(),
@@ -739,6 +872,30 @@ const APP_JS: str = r##"(() => {
 
   function getNote(id) {
     return state.notes.find((n) => n.id === id) || null;
+  }
+
+  function getTodo(id) {
+    return state.todos.find((t) => t.id === id) || null;
+  }
+
+  /// Open to-dos first, completed ones after; each group keeps the server's order.
+  function orderedTodos() {
+    const open = [];
+    const done = [];
+    for (const todo of state.todos) {
+      if (todo.done) done.push(todo);
+      else open.push(todo);
+    }
+    return open.concat(done);
+  }
+
+  function normalizeTodo(raw) {
+    if (!raw || typeof raw !== 'object' || typeof raw.id !== 'number') return null;
+    return {
+      id: raw.id,
+      text: typeof raw.text === 'string' ? raw.text : '',
+      done: raw.done === true
+    };
   }
 
   function draftFor(note) {
@@ -780,7 +937,7 @@ const APP_JS: str = r##"(() => {
     return {
       theme: THEMES.includes(c.theme) ? c.theme : 'dark',
       accent: normalizeAccent(c.accent),
-      font: FONTS.includes(c.font) ? c.font : 'sans',
+      font: FONTS.includes(c.font) ? c.font : 'libron',
       note_size: normalizeNoteSize(c.note_size),
       spacing: SPACINGS.includes(c.spacing) ? c.spacing : 'normal',
       width: WIDTHS.includes(c.width) ? c.width : 'medium',
@@ -888,20 +1045,41 @@ const APP_JS: str = r##"(() => {
   function showEditorView() {
     els.empty.hidden = true;
     els.loadError.hidden = true;
+    els.todosView.hidden = true;
     els.editor.hidden = false;
   }
 
   function showEmptyView() {
     els.editor.hidden = true;
     els.loadError.hidden = true;
+    els.todosView.hidden = true;
     els.empty.hidden = false;
   }
 
   function showErrorView(message) {
     els.editor.hidden = true;
     els.empty.hidden = true;
+    els.todosView.hidden = true;
     els.loadError.hidden = false;
     els.loadErrorText.textContent = message;
+  }
+
+  /// Shows the main pane that matches the active list mode (notes editor/empty state or to-dos).
+  function applyMainView() {
+    if (!state.loaded) {
+      els.todosView.hidden = true;
+      return;
+    }
+    if (state.mode === 'todos') {
+      els.editor.hidden = true;
+      els.empty.hidden = true;
+      els.loadError.hidden = true;
+      els.todosView.hidden = false;
+    } else {
+      els.todosView.hidden = true;
+      if (state.activeId != null && getNote(state.activeId)) showEditorView();
+      else showEmptyView();
+    }
   }
 
   function setStatus(mode, text) {
@@ -930,7 +1108,38 @@ const APP_JS: str = r##"(() => {
 
   // ---------------------------------------------------------------- sidebar
 
+  /// Paints the sidebar and to-do pane for whichever list mode is active.
   function renderNotes() {
+    updateModeChrome();
+    if (state.mode === 'todos') {
+      renderTodosSidebar();
+      renderTodosMain();
+    } else {
+      renderNotesSidebar();
+    }
+    let open = 0;
+    for (const todo of state.todos) { if (!todo.done) open += 1; }
+    els.todoCount.textContent = String(open);
+  }
+
+  function updateModeChrome() {
+    const todos = state.mode === 'todos';
+    els.modeNotes.setAttribute('aria-selected', todos ? 'false' : 'true');
+    els.modeTodos.setAttribute('aria-selected', todos ? 'true' : 'false');
+    els.search.placeholder = todos ? 'Search to-dos' : 'Search notes';
+    els.search.setAttribute('aria-label', todos ? 'Search to-dos' : 'Search notes');
+    els.listLabel.textContent = todos ? 'To-dos' : 'Notes';
+    els.newBtnLabel.textContent = todos ? 'Add to-do' : 'New note';
+  }
+
+  function visibleTodos() {
+    const q = state.query.trim().toLowerCase();
+    const items = orderedTodos();
+    if (!q) return items;
+    return items.filter((t) => t.text.toLowerCase().includes(q));
+  }
+
+  function renderNotesSidebar() {
     const focused = document.activeElement;
     const focusedId = focused && els.notes.contains(focused) && focused.classList.contains('note-item')
       ? focused.dataset.id
@@ -984,6 +1193,110 @@ const APP_JS: str = r##"(() => {
       const again = els.notes.querySelector('.note-item[data-id="' + focusedId + '"]');
       if (again) again.focus({ preventScroll: true });
     }
+  }
+
+  function renderTodosSidebar() {
+    const focused = document.activeElement;
+    const focusedId = focused && els.notes.contains(focused) && focused.classList.contains('note-item')
+      ? focused.dataset.id
+      : null;
+    const scrollTop = els.notes.scrollTop;
+    const visible = visibleTodos();
+
+    els.notes.replaceChildren();
+    if (visible.length === 0) {
+      const msg = document.createElement('div');
+      msg.className = 'empty-list';
+      msg.textContent = state.todos.length === 0
+        ? 'No to-dos yet. Add one to get started.'
+        : 'No to-dos match “' + state.query.trim() + '”.';
+      els.notes.appendChild(msg);
+    } else {
+      const frag = document.createDocumentFragment();
+      for (const todo of visible) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'note-item todo' + (todo.done ? ' done' : '');
+        btn.dataset.id = String(todo.id);
+        btn.title = todo.done ? 'Mark as not done' : 'Mark as done';
+        btn.setAttribute('aria-pressed', todo.done ? 'true' : 'false');
+        const wrap = document.createElement('span');
+        wrap.className = 'side-todo';
+        const mark = document.createElement('span');
+        mark.className = 'todo-check-mark';
+        mark.innerHTML = ICON_CHECK;
+        const text = document.createElement('span');
+        text.className = 'note-title';
+        text.textContent = todo.text;
+        wrap.append(mark, text);
+        btn.appendChild(wrap);
+        frag.appendChild(btn);
+      }
+      els.notes.appendChild(frag);
+    }
+
+    els.noteCount.textContent = String(visible.length);
+    els.notes.scrollTop = scrollTop;
+
+    if (focusedId) {
+      const again = els.notes.querySelector('.note-item[data-id="' + focusedId + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
+  }
+
+  function renderTodosMain() {
+    const visible = visibleTodos();
+    const total = state.todos.length;
+    let doneCount = 0;
+    for (const todo of state.todos) { if (todo.done) doneCount += 1; }
+    const activeCount = total - doneCount;
+    const percent = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+
+    els.todoSummary.textContent = total === 0
+      ? 'Nothing on your list yet.'
+      : activeCount === 0
+        ? 'All done — ' + doneCount + (doneCount === 1 ? ' to-do completed.' : ' to-dos completed.')
+        : activeCount + (activeCount === 1 ? ' to-do left' : ' to-dos left') + ' · ' + doneCount + ' done';
+    els.todoClear.disabled = doneCount === 0;
+    els.todoProgressBar.style.width = percent + '%';
+    els.todoProgress.setAttribute('aria-valuenow', String(percent));
+
+    const scrollTop = els.todosView.scrollTop;
+    els.todoList.replaceChildren();
+    if (visible.length === 0) {
+      els.todoEmpty.hidden = false;
+      els.todoEmpty.textContent = total === 0
+        ? 'Nothing here yet. Type above and press Enter to add your first to-do.'
+        : 'No to-dos match “' + state.query.trim() + '”.';
+    } else {
+      els.todoEmpty.hidden = true;
+      const frag = document.createDocumentFragment();
+      for (const todo of visible) {
+        const li = document.createElement('li');
+        li.className = 'todo-row' + (todo.done ? ' done' : '') + (state.todoBusy.has(todo.id) ? ' busy' : '');
+        li.dataset.id = String(todo.id);
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.className = 'todo-check';
+        check.checked = todo.done;
+        check.id = 'todo-check-' + todo.id;
+        check.setAttribute('aria-label', (todo.done ? 'Mark as not done: ' : 'Mark as done: ') + todo.text);
+        const label = document.createElement('label');
+        label.className = 'todo-text';
+        label.htmlFor = check.id;
+        label.textContent = todo.text;
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'todo-del';
+        del.title = 'Delete to-do';
+        del.setAttribute('aria-label', 'Delete to-do: ' + todo.text);
+        del.innerHTML = ICON_X;
+        li.append(check, label, del);
+        frag.appendChild(li);
+      }
+      els.todoList.appendChild(frag);
+    }
+    els.todosView.scrollTop = scrollTop;
   }
 
   function updateActiveListItem(id) {
@@ -1178,6 +1491,140 @@ const APP_JS: str = r##"(() => {
     }
   }
 
+  // ---------------------------------------------------------------- to-dos
+
+  function focusTodoInput() {
+    if (state.mode !== 'todos' || els.todosView.hidden) return;
+    els.todoInput.focus();
+    const end = els.todoInput.value.length;
+    els.todoInput.setSelectionRange(end, end);
+  }
+
+  function newAction() {
+    if (state.mode === 'todos') focusTodoInput();
+    else void createNote();
+  }
+
+  async function createTodo(text) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return false;
+    if (!state.loaded) {
+      toast('Your to-dos are still loading…', 'error');
+      return false;
+    }
+    try {
+      const created = normalizeTodo(await api('/api/todos', { method: 'POST', body: { text: clean, done: false } }));
+      if (!created) throw new Error('Unexpected response');
+      state.todos = state.todos.filter((t) => t.id !== created.id);
+      state.todos.unshift(created);
+      if (state.query) {
+        state.query = '';
+        els.search.value = '';
+      }
+      renderNotes();
+      return true;
+    } catch (err) {
+      console.warn('buarlski: create to-do failed', err);
+      toast('Could not add the to-do. Is the server still running?', 'error');
+      return false;
+    }
+  }
+
+  async function toggleTodo(id, done) {
+    const todo = getTodo(id);
+    if (!todo || state.todoBusy.has(id)) return;
+    const previous = todo.done;
+    if (previous === done) return;
+    state.todoBusy.add(id);
+    todo.done = done;
+    renderNotes();
+    try {
+      const updated = normalizeTodo(await api('/api/todos/' + encodeURIComponent(String(id)), {
+        method: 'PUT',
+        body: { text: todo.text, done: done }
+      }));
+      if (!updated) throw new Error('Unexpected response');
+      const current = getTodo(id);
+      if (current) {
+        current.text = updated.text;
+        current.done = updated.done;
+      }
+    } catch (err) {
+      if (err && err.status === 404) {
+        state.todos = state.todos.filter((t) => t.id !== id);
+        toast('That to-do no longer exists on the server.', 'error');
+      } else {
+        console.warn('buarlski: toggle to-do failed', err);
+        const current = getTodo(id);
+        if (current) current.done = previous;
+        toast('Could not update the to-do. Try again.', 'error');
+      }
+    } finally {
+      state.todoBusy.delete(id);
+      renderNotes();
+    }
+  }
+
+  async function deleteTodo(id) {
+    const todo = getTodo(id);
+    if (!todo || state.todoBusy.has(id)) return;
+    const index = state.todos.findIndex((t) => t.id === id);
+    if (index === -1) return;
+    state.todoBusy.add(id);
+    state.todos.splice(index, 1);
+    renderNotes();
+    try {
+      await api('/api/todos/' + encodeURIComponent(String(id)), { method: 'DELETE' });
+    } catch (err) {
+      if (err && err.status === 404) {
+        // Already gone on the server; keep it removed.
+      } else {
+        console.warn('buarlski: delete to-do failed', err);
+        if (!getTodo(id)) state.todos.splice(Math.min(index, state.todos.length), 0, todo);
+        toast('Could not delete the to-do. Try again.', 'error');
+      }
+    } finally {
+      state.todoBusy.delete(id);
+      renderNotes();
+    }
+  }
+
+  async function clearCompletedTodos() {
+    let doneCount = 0;
+    for (const todo of state.todos) { if (todo.done) doneCount += 1; }
+    if (doneCount === 0) return;
+    try {
+      const res = await api('/api/todos/clear', { method: 'POST', body: {} });
+      state.todos = state.todos.filter((t) => !t.done);
+      renderNotes();
+      const n = res && typeof res.cleared === 'number' ? res.cleared : doneCount;
+      toast(n === 1 ? 'Cleared 1 completed to-do' : 'Cleared ' + n + ' completed to-dos');
+    } catch (err) {
+      console.warn('buarlski: clear to-dos failed', err);
+      toast('Could not clear the completed to-dos. Try again.', 'error');
+    }
+  }
+
+  function setMode(mode) {
+    const next = mode === 'todos' ? 'todos' : 'notes';
+    if (state.mode === next) {
+      closeSidebar();
+      return;
+    }
+    state.mode = next;
+    if (state.query) {
+      state.query = '';
+      els.search.value = '';
+    }
+    closeSidebar();
+    if (next === 'notes' && state.loaded && state.activeId == null && state.notes.length > 0) {
+      loadEditor(state.notes[0]);
+    } else {
+      applyMainView();
+      renderNotes();
+    }
+  }
+
   // ---------------------------------------------------------------- editor
 
   function loadEditor(note, opts = {}) {
@@ -1356,6 +1803,8 @@ const APP_JS: str = r##"(() => {
 
   // ---------------------------------------------------------------- theme & settings
 
+  const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  const ICON_X = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   const ICONS = {
     moon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5Z"/></svg>',
     sun: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
@@ -1537,17 +1986,24 @@ const APP_JS: str = r##"(() => {
           body: typeof n.body === 'string' ? n.body : ''
         });
       }
+      const rawTodos = data && Array.isArray(data.todos) ? data.todos : [];
+      const todos = [];
+      for (const t of rawTodos) {
+        const clean = normalizeTodo(t);
+        if (clean) todos.push(clean);
+      }
       state.notes = notes;
+      state.todos = todos;
       state.config = normalizeConfig(data && data.config);
       state.themeChoice = state.config.theme;
       state.loaded = true;
       applyConfig(state.config);
       updateThemeButton();
-      if (state.notes.length > 0) {
+      if (state.mode === 'notes' && state.notes.length > 0) {
         loadEditor(state.notes[0]);
       } else {
         state.activeId = null;
-        showEmptyView();
+        applyMainView();
         renderNotes();
       }
     } catch (err) {
@@ -1577,9 +2033,47 @@ const APP_JS: str = r##"(() => {
   }
 
   function bindEvents() {
-    els.newBtn.addEventListener('click', () => { void createNote(); });
-    if (els.emptyNewBtn) els.emptyNewBtn.addEventListener('click', () => { void createNote(); });
+    els.newBtn.addEventListener('click', newAction);
+    if (els.emptyNewBtn) els.emptyNewBtn.addEventListener('click', newAction);
     if (els.retryBtn) els.retryBtn.addEventListener('click', () => { void loadInitial(); });
+
+    // Notes / to-dos switch
+    els.modeNotes.addEventListener('click', () => setMode('notes'));
+    els.modeTodos.addEventListener('click', () => setMode('todos'));
+    els.todoForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = els.todoInput.value;
+      if (!text.trim()) {
+        els.todoInput.focus();
+        return;
+      }
+      els.todoInput.value = '';
+      void createTodo(text).then((ok) => {
+        if (!ok && !els.todoInput.value) els.todoInput.value = text;
+        focusTodoInput();
+      });
+    });
+    els.todoInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !e.isComposing && els.todoInput.value) {
+        e.preventDefault();
+        els.todoInput.value = '';
+      }
+    });
+    els.todoClear.addEventListener('click', () => { void clearCompletedTodos(); });
+    els.todoList.addEventListener('change', (e) => {
+      const box = e.target instanceof Element ? e.target.closest('.todo-check') : null;
+      const row = box ? box.closest('.todo-row') : null;
+      if (!box || !row) return;
+      const id = Number(row.dataset.id);
+      if (Number.isFinite(id)) void toggleTodo(id, box.checked);
+    });
+    els.todoList.addEventListener('click', (e) => {
+      const del = e.target instanceof Element ? e.target.closest('.todo-del') : null;
+      const row = del ? del.closest('.todo-row') : null;
+      if (!del || !row) return;
+      const id = Number(row.dataset.id);
+      if (Number.isFinite(id)) void deleteTodo(id);
+    });
     els.settingsBtn.addEventListener('click', openSettings);
     els.themeBtn.addEventListener('click', cycleTheme);
     els.deleteBtn.addEventListener('click', openDeleteDialog);
@@ -1614,9 +2108,15 @@ const APP_JS: str = r##"(() => {
         }
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const first = els.notes.querySelector('.note-item');
-        if (first) {
-          void selectNote(Number(first.dataset.id), { focusTitle: false });
+        if (state.mode === 'todos') {
+          const firstCheck = els.todoList.querySelector('.todo-check');
+          if (firstCheck) firstCheck.focus();
+          else focusTodoInput();
+        } else {
+          const first = els.notes.querySelector('.note-item');
+          if (first) {
+            void selectNote(Number(first.dataset.id), { focusTitle: false });
+          }
         }
       } else if (e.key === 'ArrowDown') {
         const first = els.notes.querySelector('.note-item');
@@ -1631,7 +2131,13 @@ const APP_JS: str = r##"(() => {
       const target = e.target instanceof Element ? e.target.closest('.note-item') : null;
       if (!target || !els.notes.contains(target)) return;
       const id = Number(target.dataset.id);
-      if (Number.isFinite(id)) void selectNote(id);
+      if (!Number.isFinite(id)) return;
+      if (state.mode === 'todos') {
+        const todo = getTodo(id);
+        if (todo) void toggleTodo(id, !todo.done);
+      } else {
+        void selectNote(id);
+      }
     });
     els.notes.addEventListener('keydown', (e) => {
       const items = Array.from(els.notes.querySelectorAll('.note-item'));
@@ -1780,7 +2286,7 @@ const APP_JS: str = r##"(() => {
       els.search.select();
     } else if (key === 'n') {
       e.preventDefault();
-      void createNote();
+      newAction();
     } else if (key === 's') {
       e.preventDefault();
       void flushActive().then((ok) => {
