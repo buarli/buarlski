@@ -1972,7 +1972,7 @@ fn reading_section(s: &AppState, p: &Paint, k: &Kit, compact: bool) -> El {
         .gap(8.0)
         .child(text("Custom CSS").font(ui_lh(12.5, 650.0, 17.0)).color(p.text))
         .child(text("optional").font(ui_lh(12.0, 450.0, 16.0)).color(p.faint));
-    let placeholder = ":root {\n  --font-note: Georgia, serif;\n  --note-size: 19px;\n  --radius: 14px;\n}";
+    let placeholder = ":root {\n  --font-note: Georgia, serif;\n  --note-size: 19px;\n}";
     let css_input = text_input(&s.custom_css, ui_lh(12.5, 400.0, 20.0))
         .key("custom-css")
         .label("Custom CSS")
@@ -2027,8 +2027,8 @@ fn reading_section(s: &AppState, p: &Paint, k: &Kit, compact: bool) -> El {
 }
 
 fn css_hint(p: Paint) -> El {
-    const HINT: &str = "Fine-tune anything with CSS. Handy variables: --font-note, --note-size, --line, --doc-width, --accent, --bg, --panel, --text, --radius. Root and theme blocks such as [data-theme=\"tokyo-night\"] are available too.";
-    const TOKENS: [&str; 10] = [
+    const HINT: &str = "Fine-tune anything with CSS. Handy variables: --font-note, --note-size, --line, --doc-width, --accent, --bg, --panel, --text. Root and theme blocks such as [data-theme=\"tokyo-night\"] are available too.";
+    const TOKENS: [&str; 9] = [
         "--font-note",
         "--note-size",
         "--line",
@@ -2037,7 +2037,6 @@ fn css_hint(p: Paint) -> El {
         "--bg",
         "--panel",
         "--text",
-        "--radius",
         "[data-theme=\"tokyo-night\"]",
     ];
     let mut spans = Vec::new();
@@ -2152,8 +2151,10 @@ fn confirm_delete_overlay(s: &AppState, p: &Paint, _k: &Kit, id: u64) -> El {
         .role("dialog")
         .label("Delete this note?")
         .fill(Color::srgb(0x0a0908).alpha(0.55))
+        .cursor(rune::Cursor::Default)
         .center()
         .modal(true, |s: &mut AppState| s.cancel_delete_note())
+        .on_press(|s: &mut AppState| s.cancel_delete_note())
         .child(card)
 }
 

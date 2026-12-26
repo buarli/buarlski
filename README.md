@@ -342,7 +342,7 @@ accent glow) and offers the same pickers on its Themes & fonts page.
 The web app applies any CSS you write. The desktop theme page includes the same Custom CSS editor
 and saves it to `notes.json`; it natively previews the palette/colour variables (`--bg`, `--bg-soft`,
 `--panel`, `--panel-2`, `--text`, `--muted`, `--faint`, `--border`, `--accent`, `--accent-fg`),
-`--font-note`, `--radius`, and reading metrics (`--note-size`, `--line`, `--doc-width`) for `:root`
+`--font-note` and reading metrics (`--note-size`, `--line`, `--doc-width`) for `:root`
 and active `[data-theme="…"]` blocks, while arbitrary selectors apply in the web app. Everything is driven by CSS variables, so custom CSS can override any of it (active theme rules
 apply on `:root`, and `[data-theme="tokyo-night"]`-style selectors also match):
 
@@ -356,7 +356,6 @@ apply on `:root`, and `[data-theme="tokyo-night"]`-style selectors also match):
 | `--line` | `1.75` | note body line height |
 | `--doc-width` | `800px` | editor column width |
 | `--accent`, `--accent-fg` | `#e07a5f`, computed | accent colour and text on top of it |
-| `--radius` | `10px` | Rune Kit control rounding on desktop; defined but not used by the web stylesheet |
 | `--bg`, `--bg-soft`, `--panel`, `--panel-2`, `--text`, `--muted`, `--faint`, `--border`, `--hover`, `--shadow` | per theme | colours |
 
 The whole interface already uses Libron (`--font-ui: var(--font-libron)`). In the web app, add `:root { --font-ui: var(--font-system); }` to Custom CSS if you prefer the system sans stack for chrome instead.

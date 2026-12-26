@@ -427,6 +427,17 @@ mod tests {
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         rt.frame(0.0);
+        // Clicking the backdrop dismisses the sheet.
+        rt.pointer_down(5.0, 5.0);
+        rt.pointer_up(5.0, 5.0);
+        rt.frame(0.0);
+        assert!(rt.state.confirm_delete.is_none());
+        assert_eq!(rt.state.data.notes.len(), 3);
+
+        let (x, y) = rt.find("delete-note").expect("delete note button");
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.0);
         let (x, y) = rt.find("confirm-delete").expect("confirm delete button");
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);

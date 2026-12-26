@@ -256,8 +256,8 @@ const INDEX_HTML: str = r##"<!doctype html>
           </div>
           <div class="field tp-css">
             <label class="label" for="custom-css">Custom CSS <span class="label-note">optional</span></label>
-            <textarea id="custom-css" class="css" spellcheck="false" placeholder=":root {&#10;  --font-note: Georgia, serif;&#10;  --note-size: 19px;&#10;  --radius: 14px;&#10;}"></textarea>
-            <p class="hint">Fine-tune anything with CSS. Handy variables: <code>--font-note</code>, <code>--note-size</code>, <code>--line</code>, <code>--doc-width</code>, <code>--accent</code>, <code>--bg</code>, <code>--panel</code>, <code>--text</code>, <code>--radius</code>. Any selector works. Theme blocks such as <code>[data-theme="tokyo-night"]</code> are available too.</p>
+            <textarea id="custom-css" class="css" spellcheck="false" placeholder=":root {&#10;  --font-note: Georgia, serif;&#10;  --note-size: 19px;&#10;}"></textarea>
+            <p class="hint">Fine-tune anything with CSS. Handy variables: <code>--font-note</code>, <code>--note-size</code>, <code>--line</code>, <code>--doc-width</code>, <code>--accent</code>, <code>--bg</code>, <code>--panel</code>, <code>--text</code>. Any selector works. Theme blocks such as <code>[data-theme="tokyo-night"]</code> are available too.</p>
           </div>
         </section>
       </div>
@@ -292,7 +292,7 @@ const INDEX_HTML: str = r##"<!doctype html>
 </html>
 "##
 
-/// Base styles. Every colour, font and radius is a CSS variable so custom CSS stays small.
+/// Base styles. Every colour and font is a CSS variable so custom CSS stays small.
 const APP_CSS: str = r##"@font-face {
   font-family: "Libron";
   src: url("/fonts/libron-regular.woff2") format("woff2");
@@ -360,7 +360,6 @@ const APP_CSS: str = r##"@font-face {
   --note-size: 17px;
   --line: 1.75;
   --doc-width: 800px;
-  --radius: 10px;
 }
 :root, [data-theme="dark"] {
   --bg: #191817;
