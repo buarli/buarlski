@@ -40,7 +40,7 @@ The installer downloads the latest release for your architecture, verifies its S
 Options:
 
 ```sh
-sh install.sh --version v0.9.0   # pick a specific release
+sh install.sh --version v1.0.0   # pick a specific release
 sh install.sh --dir ~/bin        # install somewhere else
 ```
 
@@ -460,7 +460,7 @@ cargo build --release --manifest-path desktop/Cargo.toml
 BUARLSKI_DATA=/tmp/buarlski-shot cargo run --manifest-path desktop/Cargo.toml -- --themes --snap /tmp/themes.png
 ```
 
-Releases are automated: pushing a tag like `v0.9.0` runs
+Releases are automated: pushing a tag like `v1.0.0` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks and tests both apps,
 builds the Blood web app plus the Rust/Rune desktop app for Linux x86-64 and arm64, and publishes
 the tarballs with `SHA256SUMS.txt` on the Releases page. Tarballs include both binaries,
