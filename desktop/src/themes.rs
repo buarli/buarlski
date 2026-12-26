@@ -146,7 +146,6 @@ pub struct Paint {
     pub accent: Color,
     pub accent_fg: Color,
     pub light: bool,
-    pub radius_override: Option<f32>,
 }
 
 pub fn paint(theme_id: &str, accent_hex: &str) -> Paint {
@@ -165,7 +164,6 @@ pub fn paint(theme_id: &str, accent_hex: &str) -> Paint {
         accent,
         accent_fg: accent_fg(accent),
         light: t.light,
-        radius_override: None,
     }
 }
 
@@ -193,7 +191,6 @@ pub struct CssVars {
     pub line: Option<f32>,
     pub doc_width: Option<f32>,
     pub font_note: Option<Family>,
-    pub radius: Option<f32>,
 }
 
 fn strip_css_comments(css: &str) -> String {
@@ -537,7 +534,6 @@ pub fn css_vars(css: &str, theme_id: &str) -> CssVars {
                     "--line" => if let Some(v) = parse_css_number_min(value, false) { vars.line = Some(v); },
                     "--doc-width" => if let Some(v) = parse_css_length(value).filter(|v| *v > 0.0) { vars.doc_width = Some(v); },
                     "--font-note" => if let Some(f) = parse_css_font(value) { vars.font_note = Some(f); },
-                    "--radius" => if let Some(v) = parse_css_length(value) { vars.radius = Some(v); },
                     _ => {}
                 }
             }
@@ -573,7 +569,6 @@ pub fn paint_with_css(theme_id: &str, accent_hex: &str, css: &str) -> Paint {
     }
     if let Some(c) = vars.accent_fg { p.accent_fg = c; }
     p.light = p.bg.luminance() > 0.35;
-    p.radius_override = vars.radius;
     p
 }
 
@@ -721,11 +716,7 @@ pub fn kit_with_paint(p: &Paint) -> Kit {
         text_xsmall_medium: TextStyle::new(12.0, 600.0).lh(17.0),
         mono: TextStyle::new(12.0, 400.0).lh(18.0).mono(),
     };
-    k.radius = if let Some(r) = p.radius_override {
-        Radius { xs: r * 0.4, sm: r * 0.6, md: r * 0.8, lg: r, xl: r * 1.4 }
-    } else {
-        Radius { xs: 4.0, sm: 6.0, md: 8.0, lg: 10.0, xl: 14.0 }
-    };
+    k.radius = Radius { xs: 4.0, sm: 6.0, md: 8.0, lg: 10.0, xl: 14.0 };
     k.motion = rune_kit::Motion {
         control: tok::motion::SNAPPY,
         overlay: tok::motion::SNAPPY,
@@ -818,7 +809,6 @@ mod tests {
                 --note-size: 19foo;
                 --doc-width: 700px;
                 --font-note: Georgia, serif;
-                --radius: 14px;
                 --bg: rgb(1, 2, 3);
                 --text: white;
             }
@@ -829,7 +819,6 @@ mod tests {
         assert_eq!(vars.note_size, None);
         assert_eq!(vars.doc_width, Some(700.0));
         assert!(vars.font_note.is_some());
-        assert_eq!(vars.radius, Some(14.0));
         assert_eq!(vars.bg, Some(rgb_color(1, 2, 3)));
         assert_eq!(vars.text, Some(Color::WHITE));
     }
@@ -842,7 +831,6 @@ mod tests {
                 --muted: #11223380;
                 --faint: rgba(10, 20, 30, 0.5);
                 --line: 0;
-                --radius: 0;
                 --note-size: 1.2rem;
                 --doc-width: 19PX;
                 --bg: rgb(100%, 0%, 0%);
@@ -856,7 +844,6 @@ mod tests {
         assert_eq!(vars.muted.unwrap().a, 0x80 as f32 / 255.0);
         assert_eq!(vars.faint.unwrap().a, 0.5);
         assert_eq!(vars.line, None);
-        assert_eq!(vars.radius, Some(0.0));
         assert_eq!(vars.note_size, Some(19.2));
         assert_eq!(vars.doc_width, Some(19.0));
         assert_eq!(vars.bg, Some(rgb_color(255, 0, 0)));
@@ -890,17 +877,16 @@ mod tests {
     }
 
     #[test]
-    fn css_accent_fg_and_radius_reach_kit_tokens() {
+    fn css_accent_fg_reaches_kit_tokens() {
         let p = paint_with_css(
             "dark",
             "#e07a5f",
-            ":root { --accent: #112233; --accent-fg: #abcdef; --radius: 16px; }",
+            ":root { --accent: #112233; --accent-fg: #abcdef; }",
         );
         assert_eq!(p.accent_fg, parse_hex("#abcdef").unwrap());
         let k = kit_with_paint(&p);
         assert_eq!(k.c.submit_fg, p.accent_fg);
         assert_eq!(k.c.knob_on, p.accent_fg);
-        assert_eq!(k.radius.lg, 16.0);
     }
 
     #[test]
