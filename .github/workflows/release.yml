@@ -11,7 +11,6 @@ permissions:
 
 env:
   BLOOD_VERSION: '0.0.22'
-  WGPU_NATIVE_VERSION: 'v29.0.1.1'
 
 jobs:
   build:
@@ -45,79 +44,36 @@ jobs:
           blood check
           blood test
 
-      - name: Install desktop build dependencies
-        run: |
-          set -eu
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwayland-dev libxcb1-dev libxcb-randr0-dev libxkbcommon-dev \
-            libfreetype-dev libharfbuzz-dev libfontconfig-dev
-          # Blood's native UI needs Clang 19 or newer; Ubuntu 24.04 ships Clang 18.
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/llvm-snapshot.gpg
-          echo "deb [signed-by=/usr/share/keyrings/llvm-snapshot.gpg] http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main" | sudo tee /etc/apt/sources.list.d/llvm-19.list >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang-19
-          clang-19 --version
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Install wgpu-native renderer
-        run: |
-          set -eu
-          case "${{ matrix.arch }}" in
-            x86_64) wgpu_arch=x86_64 ;;
-            arm64) wgpu_arch=aarch64 ;;
-          esac
-          curl -fsSL -o /tmp/wgpu-native.zip \
-            "https://github.com/gfx-rs/wgpu-native/releases/download/${WGPU_NATIVE_VERSION}/wgpu-linux-${wgpu_arch}-release.zip"
-          mkdir -p "$HOME/.local/wgpu-native" "$HOME/.local/bin"
-          unzip -q -o /tmp/wgpu-native.zip -d "$HOME/.local/wgpu-native"
-          test -f "$HOME/.local/wgpu-native/include/webgpu/webgpu.h"
-          test -f "$HOME/.local/wgpu-native/lib/libwgpu_native.so"
-          # Blood confines external C headers to the package or system include directories, so
-          # install wgpu-native under /usr/local (pkg/ui already adds -I/usr/local/include and
-          # -L/usr/local/lib to its compile and link commands).
-          sudo mkdir -p /usr/local/include /usr/local/lib
-          sudo cp -r "$HOME/.local/wgpu-native/include/." /usr/local/include/
-          sudo cp "$HOME/.local/wgpu-native/lib/libwgpu_native.so" /usr/local/lib/
-          sudo ldconfig
-          cat > "$HOME/.local/bin/wgpu-cc" <<'WRAPPER'
-          #!/bin/bash
-          # Compiler wrapper for Blood's pkg/ui on Linux: enables GNU inline asm (Blood passes
-          # -fno-gnu-inline-asm to external C) and records where the released archive and the
-          # installed prefix keep libwgpu_native.so.
-          args=()
-          inserted=0
-          for a in "$@"; do
-            if [ "$a" = "--" ] && [ "$inserted" -eq 0 ]; then args+=("-fgnu-inline-asm"); inserted=1; fi
-            args+=("$a")
-          done
-          if [ "$inserted" -eq 0 ]; then args+=("-fgnu-inline-asm"); fi
-          exec clang-19 -DUI_LINUX_HAS_WGPU=1 \
-            -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,'$ORIGIN/../lib/buarlski' "${args[@]}"
-          WRAPPER
-          chmod +x "$HOME/.local/bin/wgpu-cc"
+      - name: Test Rune desktop app
+        run: cargo test --manifest-path desktop/Cargo.toml --locked
 
       - name: Build web app
         run: blood build buarlski.main -o buarlski
 
       - name: Build desktop app
         run: |
-          BLOOD_CC="$HOME/.local/bin/wgpu-cc" blood build buarlski_desktop.main -o buarlski-desktop
-          ls -lh buarlski buarlski-desktop
+          cargo build --release --manifest-path desktop/Cargo.toml --locked
+          ls -lh buarlski desktop/target/release/buarlski-desktop
+
+      - name: Smoke-test release desktop binary
+        run: ./desktop/target/release/buarlski-desktop --selftest
 
       - name: Package
         run: |
           set -eu
           name="buarlski-${GITHUB_REF_NAME}-linux-${{ matrix.arch }}"
           stage="dist/$name"
-          mkdir -p "$stage/fonts" "$stage/lib"
-          cp buarlski buarlski-desktop README.md LICENSE "$stage/"
+          mkdir -p "$stage/fonts"
+          cp buarlski desktop/target/release/buarlski-desktop README.md LICENSE "$stage/"
           cp packaging/buarlski.desktop packaging/buarlski.svg "$stage/"
-          cp /usr/local/lib/libwgpu_native.so "$stage/lib/"
+          cp packaging/Rune-LICENSE "$stage/LICENSE-Rune"
+          cp packaging/Inter-LICENSE.txt "$stage/LICENSE-Inter.txt"
+          cp packaging/Rune-THIRD_PARTY_NOTICES.md "$stage/Rune-THIRD_PARTY_NOTICES.md"
           cp fonts/OFL.txt fonts/README.md "$stage/fonts/"
           cp -r fonts/licenses "$stage/fonts/"
-          # The bundled selftest drives the real UI headlessly, so no display is needed here.
-          ( cd "$stage" && env -u LD_LIBRARY_PATH ./buarlski-desktop --selftest > /tmp/desktop-selftest.log 2>&1 )
-          tail -n 3 /tmp/desktop-selftest.log
           tar -C dist -czf "$name.tar.gz" "$name"
           ls -lh "$name.tar.gz"
           echo "ASSET=$name.tar.gz" >> "$GITHUB_ENV"

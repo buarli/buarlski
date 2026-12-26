@@ -112,7 +112,7 @@ priv fn valid_accent(s: str) -> bool {
 }
 
 /// Theme ids the web and desktop apps know how to paint. Keep this list in sync with `THEMES` in
-/// `web.blood` and the palette switch in `desktop/desktop.blood`.
+/// `web.blood` and `desktop/src/themes.rs`.
 priv fn valid_theme(s: str) -> bool {
     s == "dark" || s == "light" || s == "paper"
         || s == "tokyo-night" || s == "cappuccino" || s == "catppuccin-mocha"

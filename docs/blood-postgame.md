@@ -1,5 +1,7 @@
 # Post-game: building buarlski in Blood
 
+> **Historical note:** this review covers the Blood era of the project. The desktop app was later rebuilt on the [Rune UI framework](https://github.com/anomalyco/rune) in Rust (see `desktop/` and the README), and is no longer a Blood `pkg/ui` workspace member. The numbers below describe the v0.7.0 Blood desktop window.
+
 *What it was like to take buarlski from a ~500-line notes demo to a multi-platform
 (v0.7.0) Blood app with a web UI, a native `pkg/ui` desktop window, 25 themes, eight
 fonts, to-do lists, a Joplin importer and release automation.*

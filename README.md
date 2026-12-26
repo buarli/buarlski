@@ -1,18 +1,18 @@
 # buarlski
 
 A small, fast, Notion-like notes and to-do app that runs on your own computer.
-Written in [Blood](https://github.com/anomalyco/blood) as one ~1 MB web binary plus a native desktop app, with zero frontend dependencies.
+The web app is written in [Blood](https://github.com/anomalyco/blood) as one ~1 MB binary; the native desktop app is rebuilt on the [Rune UI framework](https://github.com/anomalyco/rune) in Rust. Both share one `notes.json` and one design language, with zero frontend dependencies.
 
 ![buarlski screenshot](docs/screenshot.png)
 
 - **Local by default** — notes, to-dos and settings live in one plain JSON file on your PC. No account, no cloud, no telemetry.
-- **Simple editor** — title, body, autosave, search, newest first, keyboard shortcuts, and hover-preview cards that let you read a note (or to-do) right from the list without opening it. A leading `:` (Shift+`.` on a German keyboard) starts a Stichpunkt bullet.
+- **Simple editor** — title, body, autosave, search, newest first, keyboard shortcuts, and hover-preview cards that let you read a note (or to-do) right from the list without opening it. In the web app, a leading `:` (Shift+`.` on a German keyboard) starts a Stichpunkt bullet.
 - **To-do lists** — a second list beside your notes: add, check off, delete, clear completed, search, with a progress bar. Notes and to-dos live in the same file and browser tab, and the chosen note font also styles the To-dos page (web and desktop), while the surrounding interface stays in Libron. The **New note** / **Add to-do** buttons wear a **+1** badge on the left.
-- **Native desktop app** — `buarlski-desktop` is a real Blood `pkg/ui` window (no browser, no Electron) that opens the same `notes.json`, so you can switch between the web and desktop views freely. The installer adds a launcher entry and icon, so it shows up in app launchers such as Quickshell, rofi, wofi, GNOME and KDE. The desktop note editor shows eight body lines under **Body**: a full line wraps its overflow onto the line below, `Enter` moves down a line, and a leading `:` makes a Stichpunkt bullet.
-- **A theme page worth visiting** — 25 hand-tuned themes, including T3 Code Dark/Soft/Light/Soft Light (near-black neutrals + electric blue), Tokyo Night, Cappuccino, Catppuccin Mocha/Latte, Nord, Dracula, Gruvbox Dark/Light, Everforest, Rosé Pine/Dawn, One Dark, GitHub Dark/Light, Monokai, Kanagawa, Carbon and Solarized Light, sorted into **Light themes** and **Dark themes** — light on the left, dark on the right (with All / Light / Dark filter chips), live previews, any accent colour, separate **wallpapers for Notes and To-dos**, text size, line spacing, page width, raw custom CSS, and eight note fonts. Works in the web app; the desktop app switches its palette, accent, note font and wallpapers from the same page.
+- **Native desktop app** — `buarlski-desktop` is a native Rune window (no browser, no Electron) with the same sidebar, search, hover preview cards, full multi-line note editor, to-do cards, progress bar and **Themes & fonts** page as the web app. It opens the same `notes.json`, so you can switch between the web and desktop views freely. The installer adds a launcher entry and icon, so it shows up in app launchers such as Quickshell, rofi, wofi, GNOME and KDE.
+- **A theme page worth visiting** — 25 hand-tuned themes, including T3 Code Dark/Soft/Light/Soft Light (near-black neutrals + electric blue), Tokyo Night, Cappuccino, Catppuccin Mocha/Latte, Nord, Dracula, Gruvbox Dark/Light, Everforest, Rosé Pine/Dawn, One Dark, GitHub Dark/Light, Monokai, Kanagawa, Carbon and Solarized Light, sorted into **Light themes** and **Dark themes** — light on the left, dark on the right (with All / Light / Dark filter chips), live previews, any accent colour, separate **wallpapers for Notes and To-dos**, text size, line spacing, page width, raw custom CSS, and eight note fonts. Works in both apps: the Rune desktop page mirrors the web layout and behaviour — live draft previews, **Reset to defaults**, **Cancel** / `Esc` and **Save changes** that persist to `notes.json` — and shares the palette, accent, note font, wallpapers, reading-comfort settings and custom CSS through `notes.json`.
 - **Bundled fonts** — [Libron](https://github.com/nicoverbruggen/libron), [Departure Mono](https://departuremono.com), JetBrains Mono, Fraunces and Atkinson Hyperlegible ship inside the binary, so notes look the same everywhere with no web-font CDN. The interface itself (brand, tabs, buttons, labels, hints, settings) is set in Libron; the chosen note font styles notes and the To-dos page.
-- **Smooth by default** — eased transitions with a touch of motion blur for theme changes, list switches, sidebar entries, note swaps, hover previews, checkboxes, buttons and dialogs, plus full `prefers-reduced-motion` support. Hover feedback answers the pointer almost at once: hovering a note or to-do title washes it in the same translucent accent tint as the selected row (just lighter) and underlines the title, buttons underline their label, and the desktop app's hover preview card is there within a tenth of a second. Sidebar title rows sit close together and their hit boxes touch, so gliding from one title to the next never drops the hover or re-opens the preview.
-- **Tiny and fast** — the web app embeds the whole UI and HTTP server; nothing to install besides glibc. The desktop app is a single ~1.6 MB binary plus the wgpu-native renderer library.
+- **Smooth by default** — eased transitions with a touch of motion blur for theme changes, list switches, sidebar entries, note swaps, hover previews, checkboxes, buttons and dialogs, plus full `prefers-reduced-motion` support. In the web app, hover feedback answers the pointer almost at once: hovering a note or to-do title washes it in the same translucent accent tint as the selected row (just lighter) and underlines the title, buttons underline their label, and sidebar title rows sit close together so gliding between them never drops the preview. The Rune desktop app mirrors the hover preview cards, pressed/hover fills and spring motion, with a hand cursor over controls.
+- **Tiny and fast** — the web app embeds the whole UI and HTTP server; nothing to install besides glibc. The Rune desktop app is one self-contained Rust binary with the fonts embedded inside it — no Electron, no browser, no bundled renderer library.
 - **Works on your phone too** — responsive layout, and you can open the web app over your local network.
 
 ## Install from GitHub
@@ -33,8 +33,7 @@ The installer downloads the latest release for your architecture, verifies its S
 | File | What it is |
 | --- | --- |
 | `~/.local/bin/buarlski` | web app + HTTP server |
-| `~/.local/bin/buarlski-desktop` | native desktop window |
-| `~/.local/lib/buarlski/libwgpu_native.so` | renderer library used by the desktop app |
+| `~/.local/bin/buarlski-desktop` | native Rune desktop window |
 | `~/.local/share/applications/buarlski.desktop` | launcher entry — **buarlski** appears in Quickshell, rofi, wofi, GNOME, KDE and other app launchers |
 | `~/.local/share/icons/hicolor/scalable/apps/buarlski.svg` | app icon used by the launcher entry and window switchers |
 
@@ -42,16 +41,16 @@ Options:
 
 ```sh
 sh install.sh --version v0.9.0   # pick a specific release
-sh install.sh --dir ~/bin        # install somewhere else (library goes to <parent>/lib/buarlski)
+sh install.sh --dir ~/bin        # install somewhere else
 ```
 
-The web binary needs glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, Fedora 35+). The desktop app
-also needs a Wayland or X11 desktop with a Vulkan driver and the usual desktop libraries
-(`libwayland-client`, `libxcb`, `libxcb-randr`, `libxkbcommon`, `libharfbuzz`, `libfontconfig`,
+The web binary needs glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, Fedora 35+). The Rune desktop
+app needs a Wayland or X11 desktop with a Vulkan driver (software Vulkan works too) and the usual
+desktop runtime libraries (`libxkbcommon`, `libxcb`, `libwayland-client`, `libfontconfig`,
 `libfreetype`); every mainstream Linux desktop already has them. If you extract the tarball by hand,
-run `./buarlski-desktop` next to its `lib/` folder; to add it to launchers, copy `buarlski.desktop`
-to `~/.local/share/applications/` (change its `Exec=` to the absolute binary path) and
-`buarlski.svg` to `~/.local/share/icons/hicolor/scalable/apps/`.
+run `./buarlski-desktop`; to add it to launchers, copy `buarlski.desktop` to
+`~/.local/share/applications/` (change its `Exec=` to the absolute binary path) and `buarlski.svg`
+to `~/.local/share/icons/hicolor/scalable/apps/`.
 
 ### Build from source
 
@@ -67,63 +66,38 @@ Then build the web app:
 ```sh
 git clone https://github.com/buarli/buarlski.git
 cd buarlski
-blood pkg fetch                        # once: fetch the locked http and ui dependencies
+blood pkg fetch                        # once: fetch the locked http dependency
 blood build buarlski.main -o buarlski
 ./buarlski
 ```
 
-The desktop app lives in its own workspace member under `desktop/` so the web app still builds and
-tests with nothing but Blood and Clang. On Linux the native UI needs Clang 19+, the development
-packages for Wayland, XCB, xkbcommon, FreeType, HarfBuzz and Fontconfig
-(`libwayland-dev libxcb1-dev libxcb-randr0-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev
-libfontconfig-dev` on Debian/Ubuntu), and [wgpu-native](https://github.com/gfx-rs/wgpu-native) v29
-(headers + `libwgpu_native.so`).
-
-Unpack a wgpu-native release (for example `wgpu-linux-x86_64-release.zip` from `v29.0.1.1`) to
-`~/.local/wgpu-native`, then install its headers and library into `/usr/local` — Blood confines
-external C headers to the package or system include directories, and `pkg/ui` already searches
-`/usr/local/include` and `/usr/local/lib`:
+The desktop app is a standalone Rust crate in `desktop/` built on the [Rune UI framework](https://github.com/anomalyco/rune);
+it shares `notes.json` with the web app but does not depend on the Blood workspace package. You need
+a current stable Rust toolchain (Rune's pinned commit uses let-chains and targets Rust 1.99.1, so
+use current stable; `desktop/Cargo.toml` pins the exact Rune revision `fe9b5cf` and Cargo fetches
+it). Linux builds need a Vulkan driver and the desktop runtime
+libraries listed above.
 
 ```sh
-sudo cp -r ~/.local/wgpu-native/include/. /usr/local/include/
-sudo cp ~/.local/wgpu-native/lib/libwgpu_native.so /usr/local/lib/
-sudo ldconfig
+cargo build --release --manifest-path desktop/Cargo.toml
+./desktop/target/release/buarlski-desktop
 ```
 
-Create a compiler wrapper `~/.local/bin/wgpu-cc` (Blood passes `-fno-gnu-inline-asm` to external
-C, but `pkg/ui` needs GNU inline asm, and the rpaths let the binary find the renderer library both
-in an extracted tarball and in `~/.local/bin`):
+Run the headless tests (no display or GPU needed):
 
 ```sh
-#!/bin/bash
-args=()
-inserted=0
-for a in "$@"; do
-  if [ "$a" = "--" ] && [ "$inserted" -eq 0 ]; then args+=("-fgnu-inline-asm"); inserted=1; fi
-  args+=("$a")
-done
-if [ "$inserted" -eq 0 ]; then args+=("-fgnu-inline-asm"); fi
-exec clang -DUI_LINUX_HAS_WGPU=1 \
-  -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,'$ORIGIN/../lib/buarlski' "${args[@]}"
+cargo test --manifest-path desktop/Cargo.toml
 ```
 
-Then build and try it (the bundled self-test needs no display):
+Debug builds also include Rune's headless snapshot flags, useful for checking the UI without a
+window:
 
 ```sh
-chmod +x ~/.local/bin/wgpu-cc
-BLOOD_CC=~/.local/bin/wgpu-cc blood build buarlski_desktop.main -o buarlski-desktop
-./buarlski-desktop --selftest
-./buarlski-desktop
+BUARLSKI_DATA=/tmp/buarlski-shot cargo run --manifest-path desktop/Cargo.toml -- --themes --snap /tmp/themes.png
 ```
 
-No root? Bind-mount the unpacked wgpu-native into `/usr/local` for the build instead, e.g.
-`bwrap --bind / / --dev /dev --proc /proc --bind ~/.local/wgpu-native/include /usr/local/include
---bind ~/.local/wgpu-native/lib /usr/local/lib --chdir "$PWD" env BLOOD_CC=~/.local/bin/wgpu-cc
-blood build buarlski_desktop.main -o buarlski-desktop`, and run it with
-`LD_LIBRARY_PATH=~/.local/wgpu-native/lib`.
-
-Other desktop operating systems use Blood's own platform hosts (macOS, Windows); the release
-workflow currently packages Linux builds only.
+The web app still builds with nothing but Blood and Clang. The release workflow currently packages
+Linux builds only.
 
 ## Run
 
@@ -152,30 +126,28 @@ how many are still open. Search is scoped to the list you are in.
 buarlski-desktop
 ```
 
-The native window shows the same sidebar with a **Notes / To-dos** switch, the notes editor (title
-field, eight **Body** lines, **+1 New note**, **-1 Delete note**) and the to-do list (input, **Add**,
-checkboxes, **Delete**, **Clear completed**, progress bar). Hovering a note or to-do title washes it
-in a translucent accent tint (lighter than the selected row) and underlines it, and hovering a
-button underlines its label; the accent action buttons are leaf-shaped pebbles with their label
-centred, and sidebar titles sit in compact rows whose hit areas touch so moving between them never
-crosses a dead gap. Hovering a note
-or to-do in the sidebar (or a to-do card in the list) opens a reading preview card with the note
-title and body or the full to-do text. Everything saves automatically to the same
-`notes.json` as the web app, so you can use whichever view you like — even at the same time: both
-apps re-read the file before every change and apply only their own edit on top, so edits made in
-the other one are kept.
+The Rune window deliberately mirrors the web app's layout and design tokens: the same 286 px
+sidebar with **Notes / To-dos** tabs, search (Ctrl+K), the accent new-note button, list rows and
+hover preview cards; the same editor with a large title, full multi-line body (autosizing with the
+chosen size, line spacing and page width) and word count; the same to-do list with checkbox cards,
+progress bar, **Clear completed** and sidebar rows; and the same five wallpapers. Hovering a title
+washes it in the translucent accent tint and opens the reading preview card. Everything saves
+automatically to the same `notes.json` as the web app, so you can use whichever view you like —
+even at the same time: both apps re-read the file before every change and apply only their own edit
+on top, so edits made in the other one are kept.
 
-Click **Themes** in the sidebar footer (or start it with `buarlski-desktop --themes`) to open the
-desktop **Themes & fonts** page: accent swatches, font chips (each drawn in its own font) and notes /
-to-dos wallpaper pickers stay at the top, with all 25 theme cards painted in their own palettes
-scrolling below in two columns — light themes on the left, dark themes on the right. Every click applies and saves
-instantly — there is no separate apply step after **Done**.
+Click the palette button (or start it with `buarlski-desktop --themes`) to open the full-window
+**Themes & fonts** page: the same header, two-column light/dark theme gallery with **All / Light /
+Dark** filters, accent swatches and custom colour picker, font cards rendered in their own font,
+Notes and To-dos wallpaper chips, reading-comfort controls (text size, line spacing, page width),
+the Custom CSS editor and footer as the web app. Every pick previews live on the whole app;
+**Reset to defaults** previews the defaults, **Cancel**, the close button or `Esc` discards the
+draft, and **Save changes** writes it to `notes.json`.
 
-The desktop app embeds TTF/OTF copies of the bundled fonts (decoded into `desktop-fonts/` inside the
-data directory and registered with FreeType at startup), so the font you pick really is used for
-note titles, note text, the notes list, the empty-state heading, and the whole To-dos page (heading,
-summary, input, rows and the sidebar to-do labels). The selected font is shared with the web app
-through `notes.json`.
+The desktop app embeds TTF/OTF copies of the bundled fonts in `desktop/assets/fonts` and registers
+them with Rune at startup, so the font you pick really is used for note titles, body text and the
+whole To-dos page, while interface chrome stays in Libron. The selected font is shared with the web
+app through `notes.json`.
 
 ![buarlski desktop app](docs/desktop.png)
 
@@ -183,15 +155,10 @@ through `notes.json`.
 
 ![buarlski desktop to-dos page using Departure Mono](docs/desktop-todos.png)
 
-The desktop **Body** area is a stack of eight single-line fields (the current `pkg/ui` simple
-field is single-line), so you can write and read eight lines of a note in the native app. Each row
-knows its real text width and the body font's measured character advances: when a line is full the
-overflow wraps onto the line below and the caret follows it, `Enter` moves down a line (from the
-title into the first body line, too), and typing `:` (Shift+`.` on a German keyboard) at the start
-of a line turns it into a `• ` Stichpunkt bullet. The web app handles arbitrary long-form notes.
-Both views share the same data, so nothing is lost by switching. After installing, look for **buarlski** in your app
-launcher (Quickshell apps tab, rofi, wofi, …); `buarlski.desktop` points `Exec=` at the installed
-binary.
+The desktop body is a real multi-line editor: `Enter` inserts a newline, long notes scroll
+smoothly inside the page, and title/body edits merge into the shared `notes.json` on every change.
+After installing, look for **buarlski** in your app launcher (Quickshell apps tab, rofi, wofi, …);
+`buarlski.desktop` points `Exec=` at the installed binary.
 
 ### Environment variables
 
@@ -276,11 +243,13 @@ What the import does:
 
 ## Themes & fonts
 
-Open the **Themes & fonts** page with the palette button at the top of the sidebar or the moon/sun
-button at the bottom (both open the same full-screen page, in the web app and on the desktop). Every
-change previews live across the whole app; **Cancel** or `Esc` reverts it, **Save changes** stores
-it in `notes.json`, and **Reset to defaults** puts everything back. The page works entirely in the
-web app — no desktop app required.
+Open the **Themes & fonts** page with the palette button in the sidebar (or start the desktop app
+with `buarlski-desktop --themes`). Both apps use the same full-window page and live draft previews:
+**Reset to defaults** previews the defaults, **Cancel**, the close button or `Esc` discards the
+unsaved draft and restores the saved settings, and **Save changes** stores it in `notes.json`
+(keeping notes and to-dos edited elsewhere). The footer matches the web page's **Reset to
+defaults / Live preview — save to keep it / Cancel / Save changes** layout, and the custom colour
+picker and Custom CSS editor are present in both apps.
 
 ![buarlski themes and fonts page](docs/theme-page.png)
 
@@ -289,10 +258,9 @@ web app — no desktop app required.
 ### Themes
 
 25 palettes, sorted into **Light themes** and **Dark themes** in two side-by-side columns in both
-the web and desktop pages — light on the left, dark on the right (on phones the columns stack); the
-web page also has **All / Light / Dark** chips to filter the gallery. Picking a
-theme also switches to its signature accent; the accent dots and colour picker below can override it
-afterwards.
+the web and desktop pages — light on the left, dark on the right (on phones the columns stack); both
+pages have **All / Light / Dark** chips to filter the gallery. Picking a theme also switches to its
+signature accent; the accent dots and custom colour picker below can override it afterwards.
 
 | Dark | Light |
 | --- | --- |
@@ -334,8 +302,9 @@ Eight choices, picked from preview cards rendered in each font:
 | `mono` | System Mono | your OS monospace |
 
 All five bundled families are embedded in the app: the web app serves WOFF2 files from `/fonts/...`
-and the desktop app registers TTF/OTF copies with FreeType, so the chosen font applies to note
-titles/body and the To-dos page (heading, summary, input, rows, empty hint) in both apps. Everything
+and the desktop app registers TTF/OTF copies from `desktop/assets/fonts` with Rune, so the chosen
+font applies to note titles/body and the To-dos page (heading, summary, input, rows, empty hint) in
+both apps. Everything
 else in the interface — the “buarlski” brand, Notes / To-dos tabs, buttons, labels, search, hints,
 settings and theme-page chrome — is always drawn in **Libron** (regular and bold), so the app keeps
 one coherent look even when notes use Departure Mono or Fraunces. See
@@ -355,14 +324,14 @@ follow the active theme and accent and are saved in `notes.json` as `notes_wallp
 | `lines` | ruled horizontal lines |
 | `glow` | soft accent-coloured glow in the corners |
 
-The desktop app draws the same five patterns behind its main pane (dots, rules, grid and accent
-glow) and offers the same pickers on its Themes & fonts page.
+The desktop app draws the same five patterns behind its main pane (dots, grid, ruled lines and
+accent glow) and offers the same pickers on its Themes & fonts page.
 
 ### Reading comfort
 
 | Option | Values | Default |
 | --- | --- | --- |
-| Accent colour | 8 presets or any custom colour | `#e07a5f` |
+| Accent colour | 8 presets + custom colour picker | `#e07a5f` |
 | Text size | 13–28 px | 17 px |
 | Line spacing | Compact (1.5), Normal (1.75), Relaxed (2.0) | Normal |
 | Page width | Narrow (620 px), Medium (800 px), Wide (1040 px) | Medium |
@@ -370,7 +339,11 @@ glow) and offers the same pickers on its Themes & fonts page.
 
 ### Custom CSS variables
 
-Everything is driven by CSS variables, so custom CSS can override any of it (active theme rules
+The web app applies any CSS you write. The desktop theme page includes the same Custom CSS editor
+and saves it to `notes.json`; it natively previews the palette/colour variables (`--bg`, `--bg-soft`,
+`--panel`, `--panel-2`, `--text`, `--muted`, `--faint`, `--border`, `--accent`, `--accent-fg`),
+`--font-note`, `--radius`, and reading metrics (`--note-size`, `--line`, `--doc-width`) for `:root`
+and active `[data-theme="…"]` blocks, while arbitrary selectors apply in the web app. Everything is driven by CSS variables, so custom CSS can override any of it (active theme rules
 apply on `:root`, and `[data-theme="tokyo-night"]`-style selectors also match):
 
 | Variable | Default | Controls |
@@ -383,19 +356,18 @@ apply on `:root`, and `[data-theme="tokyo-night"]`-style selectors also match):
 | `--line` | `1.75` | note body line height |
 | `--doc-width` | `800px` | editor column width |
 | `--accent`, `--accent-fg` | `#e07a5f`, computed | accent colour and text on top of it |
-| `--radius` | `10px` | corner rounding |
+| `--radius` | `10px` | Rune Kit control rounding on desktop; defined but not used by the web stylesheet |
 | `--bg`, `--bg-soft`, `--panel`, `--panel-2`, `--text`, `--muted`, `--faint`, `--border`, `--hover`, `--shadow` | per theme | colours |
 
-The whole interface already uses Libron (`--font-ui: var(--font-libron)`). Add `:root { --font-ui: var(--font-system); }` to Custom CSS if you prefer the system sans stack for chrome instead.
+The whole interface already uses Libron (`--font-ui: var(--font-libron)`). In the web app, add `:root { --font-ui: var(--font-system); }` to Custom CSS if you prefer the system sans stack for chrome instead.
 
-For example:
+For example (the `.title` selector applies in the web app; desktop previews the shared variables):
 
 ```css
 :root {
-  --radius: 14px;
   --note-size: 19px;
 }
-.title-input { letter-spacing: -0.02em; }
+.title { letter-spacing: -0.02em; }
 ```
 
 ### Animations and feedback
@@ -407,24 +379,24 @@ note or to-do opens a floating reading card that eases out of blur, and changing
 cross-fades the editor text (and animates the picked font card) instead of snapping. Theme and font
 cards lift on hover and stagger into view, checkboxes pop when ticked, buttons, dialogs and toasts
 use the same eased timing, and press feedback is immediate with the pointer cursor shown on every
-clickable control. The desktop app shows hand cursors over buttons, an I-beam over text fields and
-distinct pressed colours on every control, washes hovered note/to-do titles in a translucent accent
-tint, underlines hovered buttons, and fades/slides rows, cards, wallpapers and its hover preview card
-in with spring curves — hover fills, underlines and the preview card use a 0.1 s curve so they keep
-up with the pointer instead of trailing it. The web animations are plain CSS and respect
-`prefers-reduced-motion: reduce`, which turns animations and smooth scrolling off.
+clickable control. The desktop app uses Rune's spring motion for controls, hover fills and its hover preview card, with
+hand cursors over buttons, an I-beam over text fields and distinct pressed colours. The web
+animations are plain CSS and respect `prefers-reduced-motion: reduce`, which turns animations and
+smooth scrolling off.
 
 ## Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+N` / `Cmd+N` | New note (in To-dos mode: focus the new-to-do box; the desktop app also creates one) |
+| `Ctrl+N` / `Cmd+N` | New note (in To-dos mode: focus the new-to-do box) |
 | `Ctrl+K` / `Cmd+K` | Focus search |
 | `Ctrl+S` / `Cmd+S` | Save the current note now (desktop: save immediately) |
-| `Enter` | In To-dos mode: add the to-do; in the search box: open the first result; in the title or a desktop body line: move the caret down one line |
-| `:` (Shift+`.`) | At the start of a body line: turn it into a `• ` Stichpunkt bullet (web and desktop) |
-| `Esc` | Clear search / the to-do box, or close the open dialog (theme page included; reverts unsaved previews) |
-| `↓` / `↑` / `Home` / `End` | Move through sidebar results |
+| `Enter` | In To-dos mode: add the to-do; in the web search box: open the first result; in the desktop title: move into the body; in the desktop body: insert a newline |
+| `:` (Shift+`.`) | At the start of a body line in the web app: turn it into a `• ` Stichpunkt bullet |
+| `Ctrl+1` / `Ctrl+2` | Desktop: switch between Notes and To-dos |
+| `Ctrl+,` | Desktop: open Themes & fonts (while it is open, shortcuts stay with the page) |
+| `Esc` | Clear search / close the open dialog; in the Themes page on web and desktop, cancel and revert unsaved previews |
+| `↓` / `↑` / `Home` / `End` | Move through sidebar results (web app) |
 
 ## HTTP API
 
@@ -443,14 +415,14 @@ The web UI is a thin client over a small JSON API, so you can script it too:
 | `PUT /api/config` | any config fields | `200` + sanitized config |
 
 `PUT /api/todos/{id}` replaces text and done state in place, so a checkbox toggle is just
-`{ "text": "<same text>", "done": true }`. `PUT /api/config` accepts the 13 theme ids and 8 font
+`{ "text": "<same text>", "done": true }`. `PUT /api/config` accepts the 25 theme ids and 8 font
 ids listed above; invalid values fall back to defaults (`note_size` is clamped to 13–28). Unknown
 JSON fields are ignored, and older data files keep loading.
 
 ## Development
 
-The repository is a small Blood workspace: the web app at the root and the native desktop app in
-`desktop/`. The desktop package depends on the root package for the shared data model and storage.
+The repository is a Blood workspace for the web app and Joplin importer, plus a standalone Cargo
+crate for the Rune desktop app in `desktop/`. Both apps read and write the same `notes.json` format.
 
 | File | What lives there |
 | --- | --- |
@@ -460,40 +432,42 @@ The repository is a small Blood workspace: the web app at the root and the nativ
 | `fonts.blood` | embedded WOFF2 payloads for the five bundled font families |
 | `fonts/` | font licenses, notes and regeneration steps |
 | `store_tests.blood`, `app_tests.blood` | unit tests and in-memory HTTP tests |
-| `desktop/desktop.blood` | native `pkg/ui` window: layout, drawing, theme page, fonts, pointer cursor, message handling |
-| `desktop/fontdata.blood` | embedded TTF/OTF copies of the bundled fonts for FreeType |
-| `desktop/selftest.blood` | headless end-to-end UI self-test (`buarlski-desktop --selftest`) |
+| `desktop/Cargo.toml` | Rune desktop crate (pins the exact Rune revision `fe9b5cf`) |
+| `desktop/src/main.rs` | window entry, embedded fonts, scenes and headless UI tests |
+| `desktop/src/model.rs` | shared `notes.json` model, atomic merge/save, sanitising |
+| `desktop/src/state.rs` | app state, actions, shortcuts and cross-app merge logic |
+| `desktop/src/themes.rs` | 25 palettes, 8 fonts, Custom CSS variables and the `rune-kit` token mapping |
+| `desktop/src/view.rs` | Rune views: sidebar, editor, to-dos, theme page, wallpapers, previews |
+| `desktop/assets/fonts/` | bundled TTF/OTF copies of the five font families |
 | `tools/joplin/` | Joplin profile exporter (`export.py`) + Blood importer (`main.blood`, workspace member `buarlski_joplin`) |
 | `packaging/buarlski.desktop`, `packaging/buarlski.svg` | launcher entry and icon shipped in releases |
 | `docs/blood-postgame.md` | post-game review of building buarlski with Blood |
-| `workspace.blood` | workspace members (`.`, `desktop`, `tools/joplin`) and http capability grants |
+| `workspace.blood` | workspace members (`.`, `tools/joplin`) and http capability grants |
 
 ```sh
 blood pkg fetch       # once after cloning
-blood check           # typechecks all workspace members
-blood test            # web unit + HTTP tests (no GPU or wgpu-native needed)
+blood check           # typechecks the Blood workspace
+blood test            # web unit + HTTP tests
 blood lint
 blood build buarlski.main -o buarlski
 ```
 
-The desktop build needs the `wgpu-cc` wrapper described under
-[Build from source](#build-from-source). Its self-test drives the real `ui.Scene` (clicks, typing,
-Enter, shortcuts, persistence, cross-app merges, theme page picks) without opening a window:
+The desktop crate builds and tests with Cargo (no GPU or display required for the tests):
 
 ```sh
-BLOOD_CC=~/.local/bin/wgpu-cc blood build buarlski_desktop.main -o buarlski-desktop
-./buarlski-desktop --selftest
-# Optional: render one frame offscreen (no OS window) to a PNG, e.g. the theme page
-BUARLSKI_DATA=/tmp/buarlski-shot ./buarlski-desktop --themes --screenshot /tmp/themes.png
+cargo test --manifest-path desktop/Cargo.toml
+cargo build --release --manifest-path desktop/Cargo.toml
+# Optional (debug build): render one frame offscreen to a PNG, e.g. the theme page
+BUARLSKI_DATA=/tmp/buarlski-shot cargo run --manifest-path desktop/Cargo.toml -- --themes --snap /tmp/themes.png
 ```
 
 Releases are automated: pushing a tag like `v0.9.0` runs
-[`.github/workflows/release.yml`](.github/workflows/release.yml), which checks and tests the code,
-builds the web app plus the desktop app (with Clang 19 and wgpu-native v29) for Linux x86-64 and
-arm64, smoke-runs the desktop self-test from the staged archive, and publishes the tarballs with
-`SHA256SUMS.txt` on the Releases page. Tarballs include both binaries, `lib/libwgpu_native.so`,
-`buarlski.desktop`, `buarlski.svg`, the fonts and their licenses; `install.sh` installs the
-binaries, renderer library, launcher entry and icon.
+[`.github/workflows/release.yml`](.github/workflows/release.yml), which checks and tests both apps,
+builds the Blood web app plus the Rust/Rune desktop app for Linux x86-64 and arm64, and publishes
+the tarballs with `SHA256SUMS.txt` on the Releases page. Tarballs include both binaries,
+`buarlski.desktop`, `buarlski.svg`, the fonts and their licenses, Rune's MIT license, Inter's OFL license, and Rune's third-party notices; `install.sh` installs the
+binaries, launcher entry and icon (it still installs the legacy renderer library for older
+releases that bundled one).
 
 ## Credits
 
@@ -503,8 +477,8 @@ binaries, renderer library, launcher entry and icon.
 - [Fraunces](https://github.com/undercasetype/Fraunces) by The Fraunces Project Authors — SIL Open Font License 1.1; see [`fonts/licenses/Fraunces-OFL.txt`](fonts/licenses/Fraunces-OFL.txt).
 - [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont) by the Braille Institute of America — SIL Open Font License 1.1; see [`fonts/licenses/AtkinsonHyperlegible-OFL.txt`](fonts/licenses/AtkinsonHyperlegible-OFL.txt).
 - The app icon uses the letter “b” from Libron Bold.
-- [wgpu-native](https://github.com/gfx-rs/wgpu-native) provides the Vulkan-backed renderer used by the native desktop window (BSD-3-Clause; `libwgpu_native.so` is bundled in release archives, not stored in this repository).
-- Built with [Blood](https://github.com/anomalyco/blood). See [`docs/blood-postgame.md`](docs/blood-postgame.md) for a post-game review of how the language worked out on this project.
+- [Rune](https://github.com/anomalyco/rune) is the native UI framework (MIT) powering the desktop window; its embedded Inter fallback (SIL OFL 1.1) and Chromium cursor notices are included in [`packaging/Inter-LICENSE.txt`](packaging/Inter-LICENSE.txt) and [`packaging/Rune-THIRD_PARTY_NOTICES.md`](packaging/Rune-THIRD_PARTY_NOTICES.md).
+- The web app is built with [Blood](https://github.com/anomalyco/blood); see [`docs/blood-postgame.md`](docs/blood-postgame.md) for a post-game review of how the language worked out on this project.
 
 ## License
 

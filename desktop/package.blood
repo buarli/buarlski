@@ -1,9 +1,0 @@
-Package {
-    name: "buarlski_desktop"
-    version: "0.9.0"
-    entry: "buarlski_desktop.main"
-    deps: [
-        Dep { name: "buarlski", source: .Path { path: ".." }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
-    ]
-}

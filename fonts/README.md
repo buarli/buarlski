@@ -12,7 +12,7 @@ the SIL Open Font License 1.1; the license texts live in [`licenses/`](licenses/
 | `fraunces` | **Fraunces** | soft display serif, variable weight 100–900 | <https://github.com/undercasetype/Fraunces> | [`licenses/Fraunces-OFL.txt`](licenses/Fraunces-OFL.txt) |
 | `atkinson` | **Atkinson Hyperlegible** | high-contrast sans, regular + bold (Latin subset) | <https://www.brailleinstitute.org/freefont> | [`licenses/AtkinsonHyperlegible-OFL.txt`](licenses/AtkinsonHyperlegible-OFL.txt) |
 
-The web app also offers three system stacks: `sans`, `serif` and `mono`.
+Both apps also offer three system stacks: `sans`, `serif` and `mono`.
 
 ## Files
 
@@ -35,16 +35,19 @@ The server decodes them from the base64 strings in `../fonts.blood` (see `font_r
 
 ## Desktop copies
 
-The native desktop window loads fonts through FreeType rather than a browser, so it embeds
-TTF/OTF copies of the same five families in `../desktop/fontdata.blood` (regular and bold for each;
-Fraunces is split into static 400 and 700 instances; JetBrains Mono and Atkinson Hyperlegible use
-the same Latin subsets). At startup those files are decoded into `desktop-fonts/` inside the data
-directory and registered on the window's user face slots with `Window.font`; the picked font then
-styles note titles, note text, the notes list, the To-dos page and the font picker chips themselves.
+The Rune desktop window loads fonts through Rune's text stack rather than a browser, so it embeds
+TTF/OTF copies of the same five families in `../desktop/assets/fonts` (regular and bold where
+available: Departure Mono regular only; Libron regular/bold; Fraunces split into static 400 and 700
+instances; JetBrains Mono and Atkinson Hyperlegible regular/bold Latin subsets). They are registered with `AppSpec::fonts` at startup; the picked font then
+styles note titles, note text, the To-dos page and the font picker chips themselves, while the
+sidebar list and interface chrome stay in Libron like the web app.
 Libron is also the interface font in both apps: the web app sets `--font-ui: var(--font-libron)`,
-and the desktop app draws its chrome with the registered Libron regular/bold faces, so brand, tabs,
-buttons, labels and hints stay in Libron whichever note font is chosen. The licenses above cover
-these copies too.
+and the desktop app sets `("Libron", "JetBrains Mono")` as its Rune families, so brand, tabs,
+buttons, labels and hints stay in Libron whichever note font is chosen. Rune additionally embeds
+its own Inter fallback face (SIL OFL 1.1) and Chromium cursor bitmaps; their notices ship in
+[`../packaging/Inter-LICENSE.txt`](../packaging/Inter-LICENSE.txt) and
+[`../packaging/Rune-THIRD_PARTY_NOTICES.md`](../packaging/Rune-THIRD_PARTY_NOTICES.md). The
+licenses above cover these copies too.
 
 ## Regenerating
 
@@ -53,7 +56,9 @@ Libron's WOFF2 files come from the `Libron_Web.zip` release archive. Departure M
 Hyperlegible files are the `latin` WOFF2 subsets from Fontsource
 (`@fontsource/jetbrains-mono`, `@fontsource/atkinson-hyperlegible`); Fraunces is the variable `wght`
 file from `@fontsource-variable/fraunces`. Keep the license file next to any update, rebuild
-`fonts.blood` from the raw WOFF2 files, and update the byte counts in the table above:
+`fonts.blood` from the raw WOFF2 files, and update the byte counts in the table above. Keep the
+TTF/OTF copies in `../desktop/assets/fonts` in sync too (Libron regular/bold, Departure Mono OTF,
+JetBrains Mono regular/bold, Fraunces 400/700, Atkinson Hyperlegible regular/bold):
 
 ```python
 import base64, re

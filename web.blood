@@ -1160,7 +1160,7 @@ const APP_JS: str = r##"(() => {
   'use strict';
 
   // Theme gallery: every theme carries its own palette plus a signature accent. Keep these ids in
-  // sync with `valid_theme` in store.blood and the palette switch in desktop/desktop.blood.
+  // sync with `valid_theme` in store.blood and the palette switch in desktop/src/themes.rs.
   const THEMES = [
     { id: 'dark', label: 'Buarlski Dark', kind: 'dark', accent: '#e07a5f',
       colors: { bg: '#191817', bgSoft: '#201f1d', panel: '#201f1d', panel2: '#2a2825', text: '#ece9e3', muted: '#9c968c', faint: '#726d65', border: '#312e2a', hover: 'rgba(255, 255, 255, 0.06)', shadow: 'rgba(0, 0, 0, 0.45)' } },

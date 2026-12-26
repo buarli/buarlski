@@ -34,5 +34,11 @@ jobs:
           blood check
           blood test
 
-      - name: Build
+      - name: Build web app
         run: blood build buarlski.main -o buarlski
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Rune desktop app
+        run: cargo test --manifest-path desktop/Cargo.toml --locked

@@ -17,8 +17,7 @@ usage() {
   cat <<'EOF'
 usage: install.sh [options]
   --version TAG      Release tag to install, e.g. v0.3.0 (default: latest)
-  --dir DIR          Directory for the buarlski and buarlski-desktop binaries (default: $HOME/.local/bin);
-                     the desktop renderer library goes to <parent of DIR>/lib/buarlski
+  --dir DIR          Directory for the buarlski and buarlski-desktop binaries (default: $HOME/.local/bin)
   --repo OWNER/REPO  GitHub repository (default: buarli/buarlski)
   -h, --help         Show this help
 
@@ -38,16 +37,16 @@ while [ $# -gt 0 ]; do
     *) die "unknown option: $1 (try --help)" ;;
   esac
 done
-# The desktop binary's rpath looks for its renderer at <dir of binary>/../lib/buarlski.
+# Older releases shipped a renderer library beside the desktop binary; new Rune builds are self-contained.
 LIB_DIR="$(dirname "$INSTALL_DIR")/lib/buarlski"
 
 say_os=$(uname -s)
 say_arch=$(uname -m)
-[ "$say_os" = "Linux" ] || die "prebuilt binaries are published for Linux only; build from source with Blood instead (see README)"
+[ "$say_os" = "Linux" ] || die "prebuilt binaries are published for Linux only; build from source (see README: web app with Blood, desktop app with Rust/Cargo)"
 case "$say_arch" in
   x86_64|amd64) say_arch=x86_64 ;;
   aarch64|arm64) say_arch=arm64 ;;
-  *) die "no prebuilt binary for Linux/$say_arch; build from source with Blood instead (see README)" ;;
+  *) die "no prebuilt binary for Linux/$say_arch; build from source (see README: web app with Blood, desktop app with Rust/Cargo)" ;;
 esac
 
 command -v curl >/dev/null 2>&1 || die "curl is required"
@@ -96,15 +95,22 @@ say "Installed $INSTALL_DIR/buarlski ($TAG)"
 
 DESKTOP=$(find "$TMP/unpack" -type f -name buarlski-desktop | head -n 1)
 WGPU_LIB=$(find "$TMP/unpack" -type f -name libwgpu_native.so | head -n 1)
-if [ -n "$DESKTOP" ] && [ -n "$WGPU_LIB" ]; then
-  mkdir -p "$INSTALL_DIR" "$LIB_DIR"
+if [ -n "$DESKTOP" ]; then
+  mkdir -p "$INSTALL_DIR"
   cp "$DESKTOP" "$INSTALL_DIR/buarlski-desktop.tmp.$$"
   chmod 755 "$INSTALL_DIR/buarlski-desktop.tmp.$$"
   mv -f "$INSTALL_DIR/buarlski-desktop.tmp.$$" "$INSTALL_DIR/buarlski-desktop"
-  cp "$WGPU_LIB" "$LIB_DIR/libwgpu_native.so.tmp.$$"
-  chmod 644 "$LIB_DIR/libwgpu_native.so.tmp.$$"
-  mv -f "$LIB_DIR/libwgpu_native.so.tmp.$$" "$LIB_DIR/libwgpu_native.so"
-  say "Installed $INSTALL_DIR/buarlski-desktop (renderer library in $LIB_DIR)"
+  if [ -n "$WGPU_LIB" ]; then
+    mkdir -p "$LIB_DIR"
+    cp "$WGPU_LIB" "$LIB_DIR/libwgpu_native.so.tmp.$$"
+    chmod 644 "$LIB_DIR/libwgpu_native.so.tmp.$$"
+    mv -f "$LIB_DIR/libwgpu_native.so.tmp.$$" "$LIB_DIR/libwgpu_native.so"
+    say "Installed $INSTALL_DIR/buarlski-desktop (renderer library in $LIB_DIR)"
+  else
+    # Remove the legacy renderer library left by old desktop installs; Rune builds are self-contained.
+    rm -f "$LIB_DIR/libwgpu_native.so" || true
+    say "Installed $INSTALL_DIR/buarlski-desktop"
+  fi
 
   # Launcher entry + icon so the app shows up in app launchers (Quickshell, rofi, wofi, GNOME, KDE).
   DESKTOP_ENTRY=$(find "$TMP/unpack" -type f -name buarlski.desktop | head -n 1)
@@ -142,5 +148,5 @@ case ":$PATH:" in
   *)
     say "Note: $INSTALL_DIR is not on your PATH yet. Run:"
     say "  $INSTALL_DIR/buarlski"
-    if [ -n "$DESKTOP" ] && [ -n "$WGPU_LIB" ]; then say "  $INSTALL_DIR/buarlski-desktop"; fi ;;
+    if [ -n "$DESKTOP" ]; then say "  $INSTALL_DIR/buarlski-desktop"; fi ;;
 esac
